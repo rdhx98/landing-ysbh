@@ -80,7 +80,8 @@ class Navigation extends Model
                 $lang['locales'],
                 $lang['default'],
                 array_map(fn (string $l) => Languages::indexSlug($setting, $l), $lang['locales']),
-                fn (string $slug, string $l) => PublicLookup::sibling('page', $slug, $l, $lang['locales'], $lang['default']),
+                // rilis 143: status diabaikan, supaya halaman offline tetap dialamatkan dalam bahasa pembaca (bukan terlempar ke bahasa lain)
+                fn (string $slug, string $l) => PublicLookup::sibling('page', $slug, $l, $lang['locales'], $lang['default'], true),
                 fn (string $slug, string $l) => LinkResolver::address('page', $slug, $l),
                 fn (string $l) => LinkResolver::homeAddress($l),
                 fn (string $l) => LinkResolver::indexAddress($l),
