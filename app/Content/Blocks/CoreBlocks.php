@@ -241,71 +241,93 @@ final class CoreBlocks
                     $d['cards'][$i]['layout']['children'][$c]['valign'] = LayoutStyle::columnSelf($col['valign']);
                 }
                 foreach (is_array($col['children'] ?? null) ? $col['children'] : [] as $e => $el) {
-                    // Rilis 102: elemen Tombol berbentuk data blok Tombol (align, stack_mobile, buttons) + style; tidak punya `content`,
-                    // jadi dibersihkan di sini oleh pembersih blok Tombol (aksi salin, tautan, warna, ukuran); `style` (jarak bawah) dipertahankan.
-                    if (is_array($el) && ($el['elementType'] ?? null) === 'button-builder' && is_array($el['data'] ?? null)) {
-                        $d['cards'][$i]['layout']['children'][$c]['children'][$e]['data'] = array_replace($el['data'], BlockSanitizer::buttonBuilder($el['data']));
-
-                        continue;
-                    }
-                    if (!is_array($el) || !isset($el['data']['content']) || !is_array($el['data']['content'])) {
-                        continue;
-                    }
-                    $type = $el['elementType'] ?? 'text';
-                    if ($type === 'icon' && array_key_exists('icon', $el['data']['content'])) {
-                        $d['cards'][$i]['layout']['children'][$c]['children'][$e]['data']['content']['icon'] = self::icon($el['data']['content']['icon']);
-                    }
-                    // Rilis 69: gambar di dalam kartu (elemen Gambar dan Foto Profil): alamat gambar hanya http(s)/jalur relatif;
-                    // elemen Gambar juga punya tautan (aturan sama dengan tautan kartu), nama tujuannya, dan teks alternatif polos.
-                    if (in_array($type, ['image', 'profile_photo'], true) && array_key_exists('url', $el['data']['content'])) {
-                        $d['cards'][$i]['layout']['children'][$c]['children'][$e]['data']['content']['url'] = self::imageUrl($el['data']['content']['url']);
-                    }
-                    if ($type === 'image') {
-                        $ct = $el['data']['content'];
-                        $at = &$d['cards'][$i]['layout']['children'][$c]['children'][$e]['data']['content'];
-                        if (array_key_exists('link', $ct)) {
-                            $at['link'] = self::link($ct['link'], $internal);
-                        }
-                        if (array_key_exists('link_label', $ct)) {
-                            $at['link_label'] = ($at['link'] ?? '') === '' ? '' : self::plain($ct['link_label'], 120);
-                        }
-                        if (array_key_exists('alt', $ct) && is_string($ct['alt'])) {
-                            $at['alt'] = self::plain($ct['alt'], 200);
-                        }
-                        unset($at);
-                    }
-                    // Rilis 137: tautan teks (elemen Teks): aturan sama dengan tautan Gambar; nama tujuan = teks polos. Kunci hanya diproses bila ada.
-                    if ($type === 'text') {
-                        $dt = $el['data'];
-                        $dat = &$d['cards'][$i]['layout']['children'][$c]['children'][$e]['data'];
-                        if (array_key_exists('link', $dt)) {
-                            $dat['link'] = self::link($dt['link'], $internal);
-                        }
-                        if (array_key_exists('link_label', $dt)) {
-                            $dat['link_label'] = ($dat['link'] ?? '') === '' ? '' : self::plain($dt['link_label'], 120);
-                        }
-                        unset($dat);
-                    }
-                    // Rilis 129: Lipat / Selengkapnya: teks tombol per bahasa = teks polos satu baris (maks. CardCollapse::LABEL_MAX); kunci lain tidak disentuh
-                    if ($type === CardCollapse::TYPE) {
-                        foreach (['more', 'less'] as $k) {
-                            $v = $el['data']['content'][$k] ?? null;
-                            if (is_array($v)) {
-                                foreach ($v as $loc => $txt) {
-                                    $d['cards'][$i]['layout']['children'][$c]['children'][$e]['data']['content'][$k][$loc] = CardCollapse::clip($txt);
-                                }
-                            } elseif (is_string($v)) {
-                                $d['cards'][$i]['layout']['children'][$c]['children'][$e]['data']['content'][$k] = CardCollapse::clip($v);
-                            }
-                        }
-                    }
-                    if ($type === 'button' && array_key_exists('url', $el['data']['content'])) {
-                        $d['cards'][$i]['layout']['children'][$c]['children'][$e]['data']['content']['url'] = self::link($el['data']['content']['url'], $internal) ?: '#';
-                    }
+                    // Rilis 145: pembersih satu elemen dipisah ke cardElement() supaya item di dalam elemen Baris disaring dengan aturan yang sama
+                    $d['cards'][$i]['layout']['children'][$c]['children'][$e] = self::cardElement($el, $internal);
                 }
             }
         }
 
         return $d;
+    }
+
+    /**
+     * Bersihkan SATU elemen kartu (rilis 145: diambil dari cardBuilder() tanpa mengubah aturannya; ditambah Bilah Progres dan Baris).
+     * Kunci yang tidak dikenal dibiarkan; elemen bukan larik dikembalikan apa adanya.
+     */
+    private static function cardElement(mixed $el, ?callable $internal): mixed
+    {
+        if (!is_array($el)) {
+            return $el;
+        }
+        // Rilis 102: elemen Tombol berbentuk data blok Tombol (align, stack_mobile, buttons) + style; tidak punya `content`,
+        // jadi dibersihkan di sini oleh pembersih blok Tombol (aksi salin, tautan, warna, ukuran); `style` (jarak bawah) dipertahankan.
+        if (($el['elementType'] ?? null) === 'button-builder' && is_array($el['data'] ?? null)) {
+            $el['data'] = array_replace($el['data'], BlockSanitizer::buttonBuilder($el['data']));
+
+            return $el;
+        }
+        // Rilis 145: Bilah Progres (teks polos, angka sah, warna palet) dan Baris (item dibersihkan dengan aturan elemen biasa)
+        if (($el['elementType'] ?? null) === ProgressBars::TYPE && is_array($el['data'] ?? null)) {
+            $el['data'] = ProgressBars::clean($el['data']);
+
+            return $el;
+        }
+        if (($el['elementType'] ?? null) === CardRow::TYPE && is_array($el['data'] ?? null)) {
+            $el['data'] = CardRow::clean($el['data'], fn (array $item): array => self::cardElement($item, $internal));
+
+            return $el;
+        }
+        if (!isset($el['data']['content']) || !is_array($el['data']['content'])) {
+            return $el;
+        }
+        $type = $el['elementType'] ?? 'text';
+        if ($type === 'icon' && array_key_exists('icon', $el['data']['content'])) {
+            $el['data']['content']['icon'] = self::icon($el['data']['content']['icon']);
+        }
+        // Rilis 69: gambar di dalam kartu (elemen Gambar dan Foto Profil): alamat gambar hanya http(s)/jalur relatif;
+        // elemen Gambar juga punya tautan (aturan sama dengan tautan kartu), nama tujuannya, dan teks alternatif polos.
+        if (in_array($type, ['image', 'profile_photo'], true) && array_key_exists('url', $el['data']['content'])) {
+            $el['data']['content']['url'] = self::imageUrl($el['data']['content']['url']);
+        }
+        if ($type === 'image') {
+            $ct = $el['data']['content'];
+            if (array_key_exists('link', $ct)) {
+                $el['data']['content']['link'] = self::link($ct['link'], $internal);
+            }
+            if (array_key_exists('link_label', $ct)) {
+                $el['data']['content']['link_label'] = ($el['data']['content']['link'] ?? '') === '' ? '' : self::plain($ct['link_label'], 120);
+            }
+            if (array_key_exists('alt', $ct) && is_string($ct['alt'])) {
+                $el['data']['content']['alt'] = self::plain($ct['alt'], 200);
+            }
+        }
+        // Rilis 137: tautan teks (elemen Teks): aturan sama dengan tautan Gambar; nama tujuan = teks polos. Kunci hanya diproses bila ada.
+        if ($type === 'text') {
+            $dt = $el['data'];
+            if (array_key_exists('link', $dt)) {
+                $el['data']['link'] = self::link($dt['link'], $internal);
+            }
+            if (array_key_exists('link_label', $dt)) {
+                $el['data']['link_label'] = ($el['data']['link'] ?? '') === '' ? '' : self::plain($dt['link_label'], 120);
+            }
+        }
+        // Rilis 129: Lipat / Selengkapnya: teks tombol per bahasa = teks polos satu baris (maks. CardCollapse::LABEL_MAX); kunci lain tidak disentuh
+        if ($type === CardCollapse::TYPE) {
+            foreach (['more', 'less'] as $k) {
+                $v = $el['data']['content'][$k] ?? null;
+                if (is_array($v)) {
+                    foreach ($v as $loc => $txt) {
+                        $el['data']['content'][$k][$loc] = CardCollapse::clip($txt);
+                    }
+                } elseif (is_string($v)) {
+                    $el['data']['content'][$k] = CardCollapse::clip($v);
+                }
+            }
+        }
+        if ($type === 'button' && array_key_exists('url', $el['data']['content'])) {
+            $el['data']['content']['url'] = self::link($el['data']['content']['url'], $internal) ?: '#';
+        }
+
+        return $el;
     }
 }

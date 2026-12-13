@@ -21,8 +21,11 @@
   $canvas = $mode === 'canvas';
   view()->share('canvasMode', $canvas); // komponen render yang butuh tahu (mis. FAQ: semua terbuka di kanvas) membacanya sebagai $canvasMode
   $blocks = \App\Content\Blocks\MediaUrls::resolve((array) $blocks); // alamat gambar dibentuk ulang dari media_id (rilis 45): tidak tergantung host saat konten disimpan
-  view()->share('articlePrimaryId', \App\Content\ArticleListing::primaryId($blocks, (array) $order)); // blok Artikel Terbaru UTAMA di halaman: memakai ?page= dan ?category= (rilis 52)
-  $grouped = \App\Content\SectionBuilder::group($blocks, $order, $settings, $lang);
+  // Rilis 146: seksi tersembunyi tidak dirender di situs (kanvas editor tetap menampilkannya, diredupkan), jadi blok Artikel Terbaru di dalamnya
+  // tidak boleh menjadi blok UTAMA (pemakai ?page= / ?category=).
+  $primaryOrder = $canvas ? (array) $order : \App\Content\Blocks\SectionVisibility::visibleOrder($blocks, (array) $order);
+  view()->share('articlePrimaryId', \App\Content\ArticleListing::primaryId($blocks, $primaryOrder)); // blok Artikel Terbaru UTAMA di halaman: memakai ?page= dan ?category= (rilis 52)
+  $grouped = \App\Content\SectionBuilder::group($blocks, $order, $settings, $lang, $canvas);
   $sections = $grouped['sections'];
   $tocItems = $grouped['toc'];
   $tocPosition = $grouped['tocPosition'];
@@ -41,8 +44,17 @@
     <section
       @if ($section['anchor'] !== '') id="{{ $section['anchor'] }}" @endif
       @if ($canvas && $section['dividerId']) data-block-id="{{ $section['dividerId'] }}" data-block-type="section-divider" @endif
+      @if ($canvas && ! empty($section['hidden'])) data-section-hidden="true" @endif
       class="relative w-full {{ $section['bgClass'] }} {{ $section['textClass'] }} {{ $section['padding'] }}"
     >
+      {{-- Rilis 146: seksi tersembunyi (hanya tampil di kanvas): selubung putih tipis + lencana mata tercoret. Tidak menangkap klik, jadi blok di dalamnya tetap bisa dipilih. --}}
+      @if ($canvas && ! empty($section['hidden']))
+        <div class="pointer-events-none absolute inset-0 z-20 bg-white/65" data-hidden-veil aria-hidden="true"></div>
+        <div class="pointer-events-none absolute top-3 left-3 z-30 inline-flex items-center gap-1.5 rounded-full bg-gray-900/85 px-3 py-1 text-[11px] font-semibold text-white shadow" data-hidden-badge>
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></svg>
+          Disembunyikan dari situs
+        </div>
+      @endif
       {{-- Rilis 107: hiasan latar (SVG sebaris, disaring SvgSanitizer). Diposisikan mutlak di dalam pembungkus pemotong seukuran seksi,
            jadi tidak menambah tinggi seksi. Kosong bila SVG tidak terbaca. CSS kecilnya ikut dicetak di tiap hiasan (tanpa @once: aman untuk Octane, ganda tidak berbahaya). --}}
       @if (! empty($section['ornaments']))

@@ -10,7 +10,7 @@ namespace App\Content\Blocks;
  *
  * Teks (data.style):
  *   size            text-[11px] XS | text-[13px] S | text-[15px] M (bawaan) | text-[18px] L | text-[21px] XL | text-[28px] 2XL
- *                   | text-[36px] 3XL | text-[48px] 4XL | text-[64px] 5XL | text-[80px] 6XL (rilis 135, judul besar)
+ *                   | text-[36px] 3XL | text-[48px] 4XL | text-[64px] 5XL | text-[80px] 6XL (rilis 135, judul besar) | text-[112px] 7XL | text-[148px] 8XL (rilis 145, angka besar)
  *                   (nilai tersimpan tetap; kelas yang dicetak responsif untuk L dan seterusnya: lihat SIZE_CLASSES, rilis 72 dan 135)
  *   weight          font-normal (bawaan) | font-semibold | font-bold          (pilih SATU)
  *   effects         larik: "italic" | "underline" | "line-through"           (boleh digabung)
@@ -24,11 +24,13 @@ namespace App\Content\Blocks;
  * Semua elemen: margin  mb-0 | mb-2 | mb-3 | mb-4 | mb-6 (panel); renderer juga menerima mb-1 mb-1.5 mb-5 mb-8 (data lama).
  * Garis pemisah (rilis 124, data.style): color border-{slot palet}|border-white|border-gray-200 | thick border-t|border-t-2|border-t-4 | line border-solid|border-dashed|border-dotted
  *                   opacity opacity-20|40|60|100 | width w-full|w-1/2|w-12 | top mt-0|mt-1|mt-2|mt-4 | margin (jarak bawah, seperti elemen lain). Tanpa konten.
- * Gambar (data.style): ratio auto|1/1|4/3|3/2|16/9, fit cover|contain, radius, shadow (bool, bawaan mati; rilis 100).
+ * Gambar (data.style): ratio auto|1/1|5/4|4/3|3/2|16/9|4/5|3/4, fit cover|contain, radius, shadow (bool, bawaan mati; rilis 100); rilis 144: width, align,
+ *                   max_width, height, max_height, frame*, border*, cap_* (lihat ImageStyle).
  *
  * Kelas yang harus terbaca pemindai Tailwind (ditulis utuh):
  * text-[11px] text-[13px] text-[15px] text-[18px] text-[21px] text-[28px] text-[16px] md:text-[18px] text-[18px] md:text-[21px] text-[22px] md:text-[28px] text-[36px] text-[48px] text-[64px] text-[80px]
  * text-[28px] md:text-[36px] leading-[1.2] text-[32px] md:text-[42px] lg:text-[48px] leading-[1.15] text-[38px] md:text-[52px] lg:text-[64px] leading-[1.1] text-[44px] md:text-[64px] lg:text-[80px] leading-[1.05]
+ * text-[60px] md:text-[88px] lg:text-[112px] leading-[1] text-[80px] md:text-[112px] lg:text-[148px] leading-[.95]
  * font-normal font-semibold font-bold italic underline line-through
  * text-left text-center text-right text-justify w-full uppercase lowercase capitalize normal-case mb-0 mb-1 mb-1.5 mb-2 mb-3 mb-4 mb-5 mb-6 mb-8 aspect-square aspect-[4/3] aspect-[3/2] aspect-video
  * object-cover object-contain rounded-none rounded-lg rounded-2xl rounded-full w-full
@@ -52,6 +54,8 @@ final class ElementStyle
         'text-[48px]' => '4XL',
         'text-[64px]' => '5XL',
         'text-[80px]' => '6XL',
+        'text-[112px]' => '7XL',
+        'text-[148px]' => '8XL',
     ];
 
     /**
@@ -71,6 +75,9 @@ final class ElementStyle
         'text-[48px]' => 'text-[32px] md:text-[42px] lg:text-[48px] leading-[1.15]',
         'text-[64px]' => 'text-[38px] md:text-[52px] lg:text-[64px] leading-[1.1]',
         'text-[80px]' => 'text-[44px] md:text-[64px] lg:text-[80px] leading-[1.05]',
+        // Rilis 145: angka besar (mis. "12%", "1.170"). 7XL: 60 HP, 88 md, 112 mulai lg; 8XL: 80 HP, 112 md, 148 mulai lg. Tinggi baris rapat (1 dan 0,95).
+        'text-[112px]' => 'text-[60px] md:text-[88px] lg:text-[112px] leading-[1]',
+        'text-[148px]' => 'text-[80px] md:text-[112px] lg:text-[148px] leading-[.95]',
     ];
 
     public const WEIGHT_DEFAULT = 'font-normal';
@@ -182,20 +189,27 @@ final class ElementStyle
 
     public const RATIO_DEFAULT = 'auto';
 
+    /** Rasio gambar elemen. Rilis 144: ditambah 5:4, 4:5, 3:4 (sama persis dengan ImageStyle::RATIOS; diuji). */
     public const RATIOS = [
         'auto' => 'Asli',
         '1/1' => '1:1',
+        '5/4' => '5:4',
         '4/3' => '4:3',
         '3/2' => '3:2',
         '16/9' => '16:9',
+        '4/5' => '4:5',
+        '3/4' => '3:4',
     ];
 
     private const RATIO_CLASS = [
         'auto' => '',
         '1/1' => 'aspect-square',
+        '5/4' => 'aspect-[5/4]',
         '4/3' => 'aspect-[4/3]',
         '3/2' => 'aspect-[3/2]',
         '16/9' => 'aspect-video',
+        '4/5' => 'aspect-[4/5]',
+        '3/4' => 'aspect-[3/4]',
     ];
 
     /**
@@ -322,6 +336,54 @@ final class ElementStyle
         return $fallback;
     }
 
+    /**
+     * Rata vertikal ISI kartu (rilis 144, container.content_valign): '' Atas (bawaan; tampilan lama) | justify-center Tengah | justify-end Bawah.
+     * Berlaku saat kartu lebih tinggi daripada isinya (mis. kartu disamakan tingginya dengan kartu tertinggi). Dicetak di pembungkus isi kartu
+     * (flex-col). Kelas utuh untuk pemindai Tailwind: justify-center justify-end
+     */
+    public const CARD_CONTENT_ALIGNS = ['' => 'Atas', 'justify-center' => 'Tengah', 'justify-end' => 'Bawah'];
+
+    public static function cardContentAlign(mixed $value): string
+    {
+        return is_string($value) && $value !== '' && isset(self::CARD_CONTENT_ALIGNS[$value]) ? $value : '';
+    }
+
+    /**
+     * Samakan tinggi SEMUA kartu (rilis 144, data.grid.equal_height): tiap baris grid setinggi kartu tertinggi, mulai layar md (di HP kartu
+     * ditumpuk, jadi tinggi tetap mengikuti isi). Tanpa ini, kartu SEBARIS sudah sama tinggi (grid meregangkannya), tetapi baris yang berbeda
+     * tidak. Kelas utuh untuk pemindai Tailwind: md:auto-rows-fr
+     */
+    public static function cardRows(mixed $equal): string
+    {
+        return LayoutStyle::flag($equal, false) ? 'md:auto-rows-fr' : '';
+    }
+
+    /**
+     * Rasio kartu (rilis 145, data.grid.ratio): bentuk kartu mengikuti rasio lebar:tinggi, mulai layar md (di HP kartu ditumpuk dan tetap mengikuti
+     * isinya). Rasio berlaku sebagai bentuk MINIMAL: isi yang lebih tinggi daripada bentuk itu menambah tinggi kartu (teks tidak pernah dipotong).
+     * Kartu sebaris tetap sama tinggi (self-stretch; kartu ber-rasio tidak meregang sendiri), md:min-w-0 mencegah kolom melebar bila isi panjang,
+     * md:h-auto melepas h-full bawaan (tinggi 100% membuat rasio diabaikan). Nilai di luar daftar = Bebas (tampilan lama, tanpa kelas tambahan).
+     * Kelas utuh untuk pemindai Tailwind: md:aspect-[1/1] md:aspect-[4/3] md:aspect-[3/4] md:aspect-[16/9] md:aspect-[4/5] md:min-w-0 md:h-auto md:self-stretch
+     */
+    public const CARD_RATIOS = ['' => 'Bebas', '1/1' => '1:1', '4/3' => '4:3', '3/4' => '3:4', '16/9' => '16:9', '4/5' => '4:5'];
+
+    private const CARD_RATIO_CLASS = [
+        '1/1' => 'md:aspect-[1/1]',
+        '4/3' => 'md:aspect-[4/3]',
+        '3/4' => 'md:aspect-[3/4]',
+        '16/9' => 'md:aspect-[16/9]',
+        '4/5' => 'md:aspect-[4/5]',
+    ];
+
+    public static function cardRatio(mixed $value): string
+    {
+        if (! is_string($value) || $value === '' || ! isset(self::CARD_RATIO_CLASS[$value])) {
+            return '';
+        }
+
+        return 'md:min-w-0 md:h-auto md:self-stretch ' . self::CARD_RATIO_CLASS[$value];
+    }
+
     /** Kelas lebar maksimum teks (+ mx-auto / ml-auto menurut rata teks); '' bila Penuh atau nilainya tidak sah. */
     public static function measure(array $style): string
     {
@@ -426,10 +488,16 @@ final class ElementStyle
     /**
      * Kelas gambar elemen Gambar.
      *
+     * Rilis 144: tambahan opsional (lihat ImageStyle): lebar, rata, lebar maksimum, tinggi (Penuh / tetap), tinggi maksimum, blok warna bergeser
+     * (bingkai), garis tepi, dan keterangan. Tanpa satu pun kunci baru, hasilnya sama persis dengan sebelum rilis 144 (kunci baru bernilai '' / null).
+     *
      * @param array<mixed> $style
-     * @return array{wrap:string,margin:string,img:string,ratio:string}  wrap = kotak gambar (sudut, rasio), margin = jarak bawah untuk <figure>, img = kelas <img>
+     * @param array<string,string>|null $fonts config('cms.fonts') (font keterangan harus ada di sini bila daftar tidak kosong); null = tidak diperiksa
+     * @return array{wrap:string,margin:string,img:string,ratio:string,fig:string,outer:string,frame:?array,cap:array,fill:bool,radius:string}
+     *   wrap = kotak gambar (sudut, rasio), margin = jarak bawah untuk <figure>, img = kelas <img>, fig = kelas lebar/letak <figure> (tanpa margin),
+     *   outer = kelas pembungkus luar (relative bila ada bingkai; flex bila tinggi Penuh; selain itu kosong), frame = ImageStyle::frame(), cap = ImageStyle::caption(), fill = tinggi Penuh
      */
-    public static function image(array $style): array
+    public static function image(array $style, ?array $fonts = null): array
     {
         $ratio = self::pick($style['ratio'] ?? null, array_keys(self::RATIOS), self::RATIO_DEFAULT);
         $fit = self::pick($style['fit'] ?? null, array_keys(self::FITS), self::FIT_DEFAULT);
@@ -437,19 +505,56 @@ final class ElementStyle
         $margin = self::margin($style['margin'] ?? null);
         $box = self::RATIO_CLASS[$ratio];
 
-        // rasio "asli": gambar mengikuti ukuran aslinya (h-auto); selain itu kotak berrasio dan gambar mengisinya
-        $img = $ratio === 'auto'
-            ? 'block h-auto w-full ' . $radius
-            : 'block h-full w-full ' . self::FIT_CLASS[$fit] . ' ' . $radius;
+        $heightKey = LayoutStyle::imageHeight($style['height'] ?? null);
+        $fill = $heightKey === 'h-full';
+        $fixed = ! $fill && $heightKey !== 'h-auto';
+        $maxH = ImageStyle::maxHeight($style['max_height'] ?? null);
+        $maxH = $maxH === ImageStyle::MAX_HEIGHT_DEFAULT ? '' : $maxH;
+        $border = ImageStyle::border($style);
+
+        // Tinggi tetap atau Penuh: kotak mengikuti tinggi itu, rasio tidak dipakai; gambar mengisi kotak.
+        $imgFills = $ratio !== 'auto' || $fill || $fixed;
+        $img = $imgFills
+            ? 'block h-full w-full ' . self::FIT_CLASS[$fit] . ' ' . $radius
+            : implode(' ', array_filter(['block h-auto w-full', $maxH, $maxH !== '' ? self::FIT_CLASS[$fit] : '', $radius], fn ($c) => $c !== ''));
 
         // Rilis 100: bayangan opsional (bawaan mati). Dipasang di PEMBUNGKUS, bukan <img>: pembungkus ber-overflow-hidden memotong bayangan di dalamnya.
         $shadow = LayoutStyle::imageShadow($style['shadow'] ?? null, false);
 
+        $frame = ImageStyle::frame($style);
+        $wrapParts = ['w-full overflow-hidden', $radius];
+        if ($fill) {
+            $wrapParts[] = 'min-h-0 flex-1';
+        } elseif ($fixed) {
+            $wrapParts[] = $heightKey;
+        } else {
+            $wrapParts[] = $box;
+            if ($ratio !== 'auto' && $maxH !== '') {
+                $wrapParts[] = $maxH;
+            }
+        }
+        $wrapParts[] = $border;
+        $wrapParts[] = $shadow;
+        if ($frame !== null) {
+            $wrapParts[] = 'relative';
+        }
+
+        $fig = ImageStyle::figureBox($style);
+        if ($fill) {
+            $fig .= ' flex min-h-0 flex-1 flex-col';
+        }
+
         return [
-            'wrap' => implode(' ', array_filter(['w-full overflow-hidden', $radius, $box, $shadow], fn ($c) => $c !== '')),
+            'wrap' => implode(' ', array_filter($wrapParts, fn ($c) => $c !== '')),
             'margin' => $margin,
             'img' => $img,
             'ratio' => $ratio,
+            'fig' => $fig,
+            'outer' => trim(($frame === null ? '' : 'relative') . ($fill ? ' flex min-h-0 flex-1 flex-col' : '')),
+            'frame' => $frame,
+            'cap' => ImageStyle::caption($style, $fonts),
+            'fill' => $fill,
+            'radius' => $radius,
         ];
     }
 

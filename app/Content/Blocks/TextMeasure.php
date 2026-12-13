@@ -13,7 +13,12 @@ namespace App\Content\Blocks;
  *   - anak di dalam kolom: kelas pada pembungkus anak (LayoutStyle::columnChildClass).
  * Nilai di luar daftar dibuang, karena dicetak ke atribut class.
  *
- * Kelas ditulis lengkap di bawah supaya terbaca pemindai Tailwind: max-w-[75ch] max-w-[60ch] max-w-[45ch] mx-auto ml-auto
+ * Rilis 144: JUDUL memakai lebar tetap (rem), bukan ch. Satuan ch dihitung dari font PEMBUNGKUS (teks isi, sekitar 16px), bukan dari font judul,
+ * sehingga "Lebar" 75ch selalu sekitar 700 px (kurang dari 60% kanvas 1200 px) berapa pun ukuran judulnya, dan judul besar terbungkus terlalu
+ * cepat. Nilai tersimpan TIDAK berubah (max-w-[75ch] dst.); hanya kelas yang dicetak untuk Judul: Lebar = 56rem (896 px), Sedang = 42rem
+ * (672 px), Sempit = 32rem (512 px). Paragraf tetap memakai ch (ukuran teksnya sama dengan pembungkus, jadi ch memang tepat).
+ *
+ * Kelas ditulis lengkap di bawah supaya terbaca pemindai Tailwind: max-w-[75ch] max-w-[60ch] max-w-[45ch] max-w-4xl max-w-2xl max-w-lg mx-auto ml-auto
  */
 final class TextMeasure
 {
@@ -22,6 +27,13 @@ final class TextMeasure
     public const POSITIONS = ['' => 'Ikuti', 'left' => 'Kiri', 'center' => 'Tengah', 'right' => 'Kanan'];
 
     private const POS_CLASS = ['center' => 'mx-auto', 'right' => 'ml-auto'];
+
+    /** Judul (rilis 144): nilai tersimpan => kelas lebar tetap yang dicetak. */
+    public const HEADING_WIDTH = [
+        'max-w-[75ch]' => 'max-w-4xl',
+        'max-w-[60ch]' => 'max-w-2xl',
+        'max-w-[45ch]' => 'max-w-lg',
+    ];
 
     public static function appliesTo(?string $type): bool
     {
@@ -53,6 +65,10 @@ final class TextMeasure
         $pos = self::position($data['measure_pos'] ?? null);
         if ($pos === '' && Align::appliesTo($block['type'] ?? '')) {
             $pos = Align::valid($data['align'] ?? null);   // Judul: kotak mengikuti rata teksnya
+        }
+
+        if (str_replace('_', '-', strtolower((string) ($block['type'] ?? ''))) === 'heading') {
+            $measure = self::HEADING_WIDTH[$measure] ?? $measure;
         }
 
         return trim($measure . ' ' . (self::POS_CLASS[$pos] ?? ''));

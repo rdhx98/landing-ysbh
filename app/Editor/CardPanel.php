@@ -6,8 +6,8 @@ namespace App\Editor;
  * Bahan panel Kartu Builder (rilis 32), satu tempat untuk: kontrol tampilan kartu, kontrol kolom, jenis elemen yang bisa ditambah,
  * dan titik awal kartu. Bentuk data kartu (yang SUDAH ada, ditulis addCardItem() dan kawan-kawan di trait):
  *
- *   data.grid        {cols, margin_bottom}
- *   data.cards[]     {id, container{bg,glass,glass_blur,padding,border_width,border_style,border_color,radius,shadow,hover,align_y,url,url_label},
+ *   data.grid        {cols, margin_bottom, equal_height (rilis 144: bool, bawaan mati), ratio (rilis 145: '' | 1/1 | 4/3 | 3/4 | 16/9 | 4/5)}
+ *   data.cards[]     {id, container{bg,glass,glass_blur,padding,border_width,border_style,border_color,radius,shadow,hover,align_y,content_valign (rilis 144),url,url_label},
  *                     layout{type:"row", children[] kolom}}
  *   kolom            {id, type:"column", width (1..12 | "auto"), align (items-*: rata HORIZONTAL isi), valign (self-*, rilis 131: posisi vertikal kolom; kosong = ikuti kartu), children[] elemen}
  *   elemen           {id, type:"element", elementType, data{content, style}}   (panelnya: BlockRegistry::element($elementType))
@@ -94,6 +94,12 @@ final class CardPanel
                 '' => 'Diam', 'hover:-translate-y-1' => 'Naik', 'hover:shadow-lg' => 'Bayangan',
             ], 'hover:-translate-y-1'),
             Field::segmented('align_y', 'Rata Vertikal Kolom', self::labelled($d('alignments')), 'items-center'),
+            // Rilis 144: rata vertikal ISI kartu (baris kolom) bila kartu lebih tinggi daripada isinya, mis. setelah "Samakan tinggi semua kartu"
+            Field::glyphs('content_valign', 'Rata Vertikal Isi Kartu', [
+                ['value' => '', 'icon' => 'col-top', 'title' => 'Atas'],
+                ['value' => 'justify-center', 'icon' => 'col-middle', 'title' => 'Tengah'],
+                ['value' => 'justify-end', 'icon' => 'col-bottom', 'title' => 'Bawah'],
+            ], 'one', ''),
             Field::urlLink('url', 'Tautan seluruh kartu (opsional)'),
         ];
     }
@@ -128,6 +134,10 @@ final class CardPanel
     {
         return [
             Field::segmented('data.grid.cols', 'Kartu per Baris', [1 => '1', 2 => '2', 3 => '3', 4 => '4', 5 => '5', 6 => '6'], 1),
+            // Rilis 144: tiap baris setinggi kartu tertinggi (md ke atas). Mati = kartu sebaris tetap sama tinggi, baris berbeda mengikuti isinya
+            Field::toggle('data.grid.equal_height', 'Samakan tinggi semua kartu'),
+            // Rilis 145: bentuk kartu (md ke atas). Bebas = mengikuti isi (tampilan lama)
+            Field::segmented('data.grid.ratio', 'Rasio Kartu (layar md ke atas)', \App\Content\Blocks\ElementStyle::CARD_RATIOS, ''),
             Field::segmented('data.grid.margin_bottom', 'Jarak Bawah', $marginOptions, $marginDefault),
         ];
     }
@@ -147,6 +157,12 @@ final class CardPanel
         }
 
         return $out;
+    }
+
+    /** Rilis 145: jenis elemen yang boleh ditambah ke dalam Baris (CardRow::ALLOWED yang punya panel dan nilai bawaan). */
+    public static function rowElementTypes(): array
+    {
+        return array_values(array_filter(self::elementTypes(), fn (array $t) => in_array($t['type'], \App\Content\Blocks\CardRow::ALLOWED, true)));
     }
 
     /** Label elemen untuk daftar di panel: jenis elemen → label (jenis tanpa panel tetap dapat label dari namanya). */

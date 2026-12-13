@@ -68,7 +68,7 @@ final class BlockSanitizer
             return CoreBlocks::clean($type, $data);   // tujuh blok inti: hanya kolom berisiko; non-destruktif
         }
         if ($type === 'section-divider') {
-            return SectionOrnament::keep($data);   // rilis 107: kunci orn_* (hiasan latar) divalidasi; kunci lain tidak disentuh
+            return SectionVisibility::keep(SectionOrnament::keep($data));   // rilis 107: kunci orn_* (hiasan latar) divalidasi; rilis 146: `hidden` hanya true atau tidak ada; kunci lain tidak disentuh
         }
 
         return $data;

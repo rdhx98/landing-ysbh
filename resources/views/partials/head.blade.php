@@ -1,4 +1,5 @@
 {{--
+  Rilis 148: <x-palette-style /> (palet warna dari CMS) kini ADA di berkas ini, sesudah @vite. Berkas ini diganti setiap pasang-landing; sebelumnya baris itu hilang tiap kali dan palet tidak termuat.
   Rilis 24: tag hreflang dari $alternates (bahasa => alamat; diisi komponen halaman lewat view()->share) + x-default = bahasa bawaan; beranda juga 'id.home'.
   Rilis 13. Perubahan dari berkas lama:
   - judul, deskripsi, canonical, dan Open Graph dari variabel $title / $description (diisi halaman CMS lewat view()->share);
@@ -85,4 +86,5 @@
 @fonts
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
+<x-palette-style />
 @livewireStyles()

@@ -47,15 +47,34 @@ final class BlockType
         return $this->kind . ':' . $this->type;
     }
 
-    /** @return Field[] */
+    /** @return Field[] kontrol isian di luar kelompok */
     public function contentFields(): array
     {
-        return array_values(array_filter($this->fields, fn (Field $f) => ! $f->isInline()));
+        return array_values(array_filter($this->fields, fn (Field $f) => ! $f->isInline() && $f->group() === null));
     }
 
-    /** @return Field[] */
+    /** @return Field[] kontrol sebaris di luar kelompok */
     public function styleFields(): array
     {
-        return array_values(array_filter($this->fields, fn (Field $f) => $f->isInline()));
+        return array_values(array_filter($this->fields, fn (Field $f) => $f->isInline() && $f->group() === null));
+    }
+
+    /**
+     * Rilis 144: kontrol yang dikelompokkan (Field::inGroup), urut menurut kemunculan pertama kelompoknya.
+     *
+     * @return array<string, array{content: Field[], style: Field[]}>
+     */
+    public function groups(): array
+    {
+        $out = [];
+        foreach ($this->fields as $f) {
+            if (($g = $f->group()) === null) {
+                continue;
+            }
+            $out[$g] ??= ['content' => [], 'style' => []];
+            $out[$g][$f->isInline() ? 'style' : 'content'][] = $f;
+        }
+
+        return $out;
     }
 }

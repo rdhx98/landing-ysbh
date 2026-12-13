@@ -111,8 +111,13 @@
 
   // Pengaturan Layout & Spasi
   $marginBottom = $data["margin_bottom"] ?? "mb-6";
-  $width = $data["width"] ?? "w-full";
-  $align = $data["align"] ?? "mx-auto";
+  // Rilis 144: lebar, posisi, dan lebar maksimum lewat daftar putih (ImageStyle::figureBox); w-screen dikenali untuk banner
+  $width = \App\Content\Blocks\ImageStyle::width($data["width"] ?? null, true);
+  $figureBox = str_replace(
+    "w-screen",
+    "w-full",
+    \App\Content\Blocks\ImageStyle::figureBox($data, true),
+  );
 
   $maxHeight = $data["max_height"] ?? "max-h-none"; // Contoh: max-h-[60vh] (dipakai bila Tinggi = Otomatis)
   $objectFit = $data["object_fit"] ?? "object-cover"; // Contoh: object-contain
@@ -130,32 +135,89 @@
   $figureHeight = \App\Content\Blocks\LayoutStyle::figureClass($heightKey);
   $imgHeight = \App\Content\Blocks\LayoutStyle::imageClass($heightKey);
 
+  // Rilis 144: rasio (hanya bila Tinggi = Auto), garis tepi, blok warna bergeser (bingkai foto), dan keterangan bergaya.
+  // Kunci belum ada = tampilan sebelum rilis 144 persis. Aturan dan daftar: app/Content/Blocks/ImageStyle.php
+  $ratioClass = $heightAuto
+    ? \App\Content\Blocks\ImageStyle::ratioClass($data["ratio"] ?? null)
+    : "";
+  $border = \App\Content\Blocks\ImageStyle::border($data);
+  $frame = \App\Content\Blocks\ImageStyle::frame($data);
+  $cap = \App\Content\Blocks\ImageStyle::caption(
+    $data,
+    (array) config("cms.fonts", []),
+  );
+
   // Jika dibuat layar penuh (Banner), otomatis matikan efek melengkung agar menempel sempurna di tepi browser
   if ($width === "w-screen") {
     $radius = "rounded-none";
+    $border = "";
+    $frame = null;
   }
+  $imgClass = trim(
+    preg_replace(
+      "/\s+/",
+      " ",
+      "w-full " .
+        $imgHeight .
+        " " .
+        ($heightAuto ? $maxHeight : "") .
+        " " .
+        $ratioClass .
+        " " .
+        $objectFit .
+        " " .
+        $radius .
+        " " .
+        $shadow .
+        " " .
+        $border,
+    ),
+  );
 @endphp
 
 @if (!empty($imageUrl))
   <figure
     id="{{ $block['anchor'] ?? '' }}"
     {{-- Ubah w-screen menjadi w-full murni di tingkat CSS figure agar tidak memicu scroll horizontal --}}
-    class="flex flex-col {{ $spaceY }} {{ $marginBottom }} {{ $width === 'w-screen' ? 'w-full' : $width }} {{ $align }} {{ $figureHeight }} reveal animate-scroll-reveal"
+    class="flex flex-col {{ $spaceY }} {{ $marginBottom }} {{ $figureBox }} {{ $figureHeight }} reveal animate-scroll-reveal"
   >
-    <img
-      src="{{ $imageUrl }}"
-      alt="{{ $caption ?: 'Ilustrasi' }}"
-      loading="lazy"
-      decoding="async"
-      {{-- 🌟 Suntikkan class tinggi, max-height (hanya bila otomatis) dan object-fit di sini --}}
-      class="w-full {{ $imgHeight }} {{ $heightAuto ? $maxHeight : '' }} {{ $objectFit }} {{ $radius }} {{ $shadow }}"
-    />
+    @if ($frame)
+      {{-- Blok warna bergeser di BELAKANG gambar; ruang di sisi geseran dipesan lewat padding supaya tidak keluar dari kolom --}}
+      <div
+        class="relative {{ $heightKey === 'h-full' ? 'flex min-h-0 flex-1 flex-col' : '' }}"
+        style="{{ $frame['pad'] }}"
+      >
+        <div
+          class="absolute {{ $frame['color'] }} {{ $radius }}"
+          style="{{ $frame['deco'] }}"
+          aria-hidden="true"
+        ></div>
+        <img
+          src="{{ $imageUrl }}"
+          alt="{{ $caption ?: 'Ilustrasi' }}"
+          loading="lazy"
+          decoding="async"
+          class="relative {{ $imgClass }}"
+        />
+      </div>
+    @else
+      <img
+        src="{{ $imageUrl }}"
+        alt="{{ $caption ?: 'Ilustrasi' }}"
+        loading="lazy"
+        decoding="async"
+        {{-- 🌟 Suntikkan class tinggi, max-height (hanya bila otomatis), rasio, object-fit, dan garis tepi di sini --}}
+        class="{{ $imgClass }}"
+      />
+    @endif
 
     @if (!empty($caption))
-      <figcaption
-        class="mx-auto max-w-3xl px-4 text-center text-sm leading-relaxed text-gray-500 italic"
-      >
-        {{ $caption }}
+      <figcaption class="mx-auto max-w-3xl px-4 text-center {{ $cap['text'] }}">
+        {!!
+          $cap["pilled"]
+            ? '<span class="' . e($cap["pill"]) . '">' . e($caption) . "</span>"
+            : e($caption)
+        !!}
       </figcaption>
     @endif
   </figure>

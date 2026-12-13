@@ -12,7 +12,9 @@ namespace App\Content;
  *  - seksi tanpa blok dibuang; seksi awal (sebelum divider pertama) bawaan: bg-paper, text-charcoal, py-16 sm:py-24;
  *  - daftar isi (rilis 126): blok bertanda `toc` = true masuk; `toc` = false tidak; tanpa tanda = aturan lama: blok ber-anchor yang
  *    berjudul (heading: data.text; divider: data.title) masuk. Judul = data.toc_title (per bahasa) bila diisi, selain itu teks judulnya;
- *  - ID di urutan yang tidak punya blok dilewati.
+ *  - ID di urutan yang tidak punya blok dilewati;
+ *  - rilis 146: pemisah bertanda `data.hidden` menyembunyikan seksinya (pemisah + blok sesudahnya sampai pemisah berikutnya): tidak ada di
+ *    daftar seksi, tidak ada di daftar isi. $keepHidden = true (kanvas editor) mempertahankannya dengan kunci `hidden` => true.
  */
 final class SectionBuilder
 {
@@ -26,15 +28,18 @@ final class SectionBuilder
     /**
      * @param array<string,array> $blocks id => blok
      * @param string[]            $order  urutan ID tingkat atas
-     * @return array{sections: list<array{bgClass:string,textClass:string,padding:string,anchor:string,dividerId:?string,blocks:list<string>,ornaments?:list<array>}>, toc: list<array{title:string,anchor:string}>, tocPosition:string}
+     * @param bool                $keepHidden true = seksi tersembunyi tetap ada (kanvas editor), bertanda `hidden`; false = dibuang (situs, pratinjau penuh)
+     * @return array{sections: list<array{bgClass:string,textClass:string,padding:string,anchor:string,dividerId:?string,blocks:list<string>,ornaments?:list<array>,hidden?:bool}>, toc: list<array{title:string,anchor:string}>, tocPosition:string}
      */
-    public static function group(array $blocks, array $order, array $settings, string $lang): array
+    public static function group(array $blocks, array $order, array $settings, string $lang, bool $keepHidden = false): array
     {
         $sections = [];
         $toc = [];
         $tocPosition = $settings['toc_position'] ?? 'right';
 
         $current = self::DEFAULT_SECTION + ['dividerId' => null, 'blocks' => []];
+        $inHidden = false;   // di dalam seksi tersembunyi (daftar isi tidak memuatnya, juga di kanvas)
+        $skipping = false;   // idem, tetapi bloknya juga dibuang (tidak di kanvas)
 
         foreach ($order as $blockId) {
             if (!isset($blocks[$blockId]) || !is_array($blocks[$blockId])) {
@@ -43,9 +48,23 @@ final class SectionBuilder
             $block = $blocks[$blockId];
             $type = str_replace('-', '_', (string) ($block['type'] ?? ''));
 
+            // Rilis 146: seksi tersembunyi. Pemisah bertanda hidden membuka "mode lewati" sampai pemisah berikutnya; tidak ada blok, entri
+            // daftar isi, atau anchor dari seksi itu yang lolos (kecuali $keepHidden: kanvas editor).
+            if ($type === 'section_divider') {
+                $inHidden = Blocks\SectionVisibility::isHidden($block);
+                $skipping = !$keepHidden && $inHidden;
+            }
+            if ($skipping) {
+                if ($type === 'section_divider' && count($current['blocks']) > 0) {
+                    $sections[] = $current;
+                    $current = self::DEFAULT_SECTION + ['dividerId' => null, 'blocks' => []];
+                }
+                continue;
+            }
+
             // Rilis 126: aturan masuk daftar isi dan judulnya ada di tocEntry() (sakelar blok.toc, judul per bahasa data.toc_title);
             // blok tanpa sakelar tetap mengikuti aturan lama: anchor terisi dan berjudul.
-            if (($entry = self::tocEntry($block, (string) $blockId, $lang)) !== null) {
+            if (!$inHidden && ($entry = self::tocEntry($block, (string) $blockId, $lang)) !== null) {
                 $toc[] = $entry;
             }
 
@@ -68,6 +87,9 @@ final class SectionBuilder
                     'dividerId' => (string) $blockId,
                     'blocks' => [],
                 ];
+                if ($keepHidden && Blocks\SectionVisibility::isHidden($block)) {
+                    $current['hidden'] = true;   // kunci hanya ada bila tersembunyi: seksi lain tidak berubah bentuk
+                }
                 // Rilis 107: hiasan latar (SVG dari File Manager). Rilis 121: daftar LAPIS (dasar + tambahan), paling belakang lebih dulu. Kunci HANYA ada
                 // bila ada lapis yang sah, sehingga seksi lain tidak berubah bentuk.
                 if (($orns = Blocks\SectionOrnament::layersFromData(is_array($block['data'] ?? null) ? $block['data'] : [])) !== []) {

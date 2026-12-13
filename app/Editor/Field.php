@@ -39,6 +39,24 @@ final class Field
         return new self($this->type, $this->key, $this->label, $this->options, $this->default, $this->when, $this->extra + ['when_default' => $value]);
     }
 
+    /**
+     * Rilis 144: kontrol ini tampil di KELOMPOK ber-judul $group (kotak tersendiri di bawah kontrol biasa panel), mis. "Keterangan gambar".
+     * Kontrol yang sama bisa berupa isian (i18n, teks) maupun kontrol sebaris; keduanya digambar di dalam kotak kelompok itu.
+     * Tanpa kelompok, panel digambar persis seperti sebelumnya.
+     */
+    public function inGroup(string $group): self
+    {
+        return new self($this->type, $this->key, $this->label, $this->options, $this->default, $this->when, $this->extra + ['group' => $group]);
+    }
+
+    /** Judul kelompok panel, atau null. */
+    public function group(): ?string
+    {
+        $g = $this->extra['group'] ?? null;
+
+        return is_string($g) && $g !== '' ? $g : null;
+    }
+
     public static function segmented(string $key, string $label, array $options, mixed $default = null, ?array $when = null, array $extra = []): self
     {
         return new self('segmented', $key, $label, $options, $default, $when, $extra);

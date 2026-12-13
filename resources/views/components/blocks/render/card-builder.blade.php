@@ -4,10 +4,14 @@
   $gridCols = $data["grid"]["cols"] ?? 3;
   $gridMargin = $data["grid"]["margin_bottom"] ?? "mb-8";
   $cards = $data["cards"] ?? [];
+  // Rilis 144: "Samakan tinggi semua kartu" (md ke atas): tiap baris grid setinggi kartu tertinggi; mati = tampilan lama
+  $gridRows = \App\Content\Blocks\ElementStyle::cardRows($data["grid"]["equal_height"] ?? null);
+  // Rilis 145: rasio kartu (md ke atas); kosong = bentuk mengikuti isi (tampilan lama)
+  $cardRatio = \App\Content\Blocks\ElementStyle::cardRatio($data["grid"]["ratio"] ?? null);
 @endphp
 
 <div
-  class="grid grid-cols-1 md:grid-cols-{{ $gridCols }} gap-4 lg:gap-6 {{ $gridMargin }}"
+  class="grid grid-cols-1 md:grid-cols-{{ $gridCols }} gap-4 lg:gap-6 {{ $gridRows !== "" ? $gridRows . " " : "" }}{{ $gridMargin }}"
 >
   @foreach ($cards as $card)
     @php
@@ -27,6 +31,8 @@
       // Rilis 70: "Ruang Dalam" (semua sisi) + penimpaan samping / atas-bawah (pad_x, pad_y) dari daftar putih BoxPadding
       $padding = trim(($container["padding"] ?? "p-4") . " " . \App\Content\Blocks\BoxPadding::classes($container));
       $alignY = $container["align_y"] ?? "items-start";
+      // Rilis 144: rata vertikal ISI kartu ('' Atas | justify-center | justify-end); berarti bila kartu lebih tinggi daripada isinya
+      $contentJustify = \App\Content\Blocks\ElementStyle::cardContentAlign($container["content_valign"] ?? null);
 
       // Matikan efek hover dan link jika sedang di dalam Live Preview Editor
       $hover = $isPreview
@@ -50,9 +56,9 @@
 
     <{{ $cardUrl ? 'a' : 'div' }}
       {!! $cardUrl ? 'href="' . htmlspecialchars($cardUrl) . '"' : "" !!}
-      class="block transform-gpu transition-all duration-500 ease-in-out h-full overflow-hidden {{ $bg }} {{ $borderWidth }} {{ $borderStyle }} {{ $borderColor }} {{ $radius }} {{ $hover }}"
+      class="block transform-gpu transition-all duration-500 ease-in-out h-full overflow-hidden {{ $bg }} {{ $borderWidth }} {{ $borderStyle }} {{ $borderColor }} {{ $radius }} {{ $hover }}{{ $cardRatio !== "" ? " " . $cardRatio : "" }}"
     >
-      <div class="{{ $padding }} h-full flex flex-col min-w-0">
+      <div class="{{ $padding }} h-full flex flex-col{{ $contentJustify !== "" ? " " . $contentJustify : "" }} min-w-0">
         {{-- 🌟 PEMBUNGKUS BARIS (ROW) --}}
         <div
           class="grid {{ $alignY }} gap-4 lg:gap-5"
@@ -97,15 +103,31 @@
                 $foldInEditor = ($canvasMode ?? false) || $isPreview;
                 $foldHasTail = count(\App\Content\Blocks\CardCollapse::split($col["children"] ?? [])[2]) > 0;
               @endphp
-              @foreach ($col["children"] ?? [] as $el)
+              {{-- Rilis 145: Baris (row) diratakan jadi urutan penanda row-open / item-open / item-close / row-close; elemen biasa lewat apa adanya --}}
+              @foreach (\App\Content\Blocks\CardRow::flatten($col["children"] ?? [], $colAlign, $foldInEditor) as $el)
                 @php
                   $type = $el["elementType"] ?? "text";
                   $style = $el["data"]["style"] ?? [];
                   $content = $el["data"]["content"] ?? [];
                 @endphp
 
+                {{-- Rilis 148 (hanya kanvas / pratinjau editor; situs publik tidak berubah): elemen yang masih kosong (ikon, gambar, tombol, foto profil, akordeon, bilah progres) menampilkan penanda putus-putus bernama jenisnya, sama seperti "Teks kosong" (rilis 147). Elemen yang tidak menghasilkan HTML apa pun tidak bisa diperbarui kanvas begitu isinya terisi, sehingga baru tampak setelah halaman dimuat ulang. --}}
+                {{-- 00. BARIS (wadah sejajar; penanda dari CardRow::flatten) --}}
+                @if ($type === "row-open")
+                  <div class="{{ $el["row"]["class"] }}">
+                @elseif ($type === "item-open")
+                  <div class="{{ $el["itemClass"] }}">
+                @elseif ($type === "item-close" || $type === "row-close")
+                  </div>
+                @elseif ($type === "row-empty")
+                  <div
+                    class="my-2 flex w-full items-center gap-2 rounded-md border border-dashed border-gray-300 bg-gray-50 px-3 py-1.5 text-[11px] font-semibold text-gray-500"
+                  >
+                    Baris kosong: tambahkan elemen di panel
+                  </div>
+
                 {{-- 0. LIPAT / SELENGKAPNYA (penanda; elemen di bawahnya ikut terlipat) --}}
-                @if ($type === "collapse")
+                @elseif ($type === "collapse")
                   @if (! $foldSeen)
                     @php
                       $foldSeen = true;
@@ -143,6 +165,21 @@
                 @elseif ($type === "text")
                   @php
                     $text = $content[$lang] ?? ($content["id"] ?? "");
+                    // Rilis 147 (hanya kanvas / pratinjau editor; situs publik tidak berubah): teks bahasa ini masih kosong tetapi bahasa lain
+                    // sudah diisi = tampilkan yang terisi (diredupkan); semuanya kosong = penanda "Teks kosong", supaya elemen yang baru
+                    // ditambah (mis. isi pertama sebuah Baris) tidak tampak hilang.
+                    $textGhost = false;
+                    $textEmpty = false;
+                    if ($foldInEditor && trim((string) $text) === "") {
+                      foreach (is_array($content) ? $content : [] as $otherText) {
+                        if (is_string($otherText) && trim($otherText) !== "") {
+                          $text = $otherText;
+                          $textGhost = true;
+                          break;
+                        }
+                      }
+                      $textEmpty = ! $textGhost;
+                    }
                     $isPill = $style["is_pill"] ?? false;
                     $margin = \App\Content\Blocks\ElementStyle::margin($style["margin"] ?? null, true);
                     $color = $style["color"] ?? "text-ink-soft";
@@ -174,7 +211,8 @@
                         $look = \App\Content\Blocks\ElementStyle::textClasses($style);
                       @endphp
                       <div
-                        class="{{ $font }} {{ $look }} {{ $color }} {{ $margin }}"
+                        class="{{ $font }} {{ $look }} {{ $color }} {{ $margin }}{{ $textGhost ? " opacity-60" : "" }}"
+                        @if ($textGhost) title="Belum diisi di bahasa ini; menampilkan bahasa lain" @endif
                       >
                         @if ($textLink !== "")
                           <a href="{{ $textLink }}" class="hover:underline">{{ $text }}</a>
@@ -183,6 +221,13 @@
                         @endif
                       </div>
                     @endif
+                  @elseif ($textEmpty)
+                    <div
+                      class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                      data-empty-text
+                    >
+                      Teks kosong
+                    </div>
                   @endif
 
                   {{-- 2. RENDER IKON --}}
@@ -205,6 +250,13 @@
                         class="h-1/2 w-1/2"
                         stroke-width="2"
                       />
+                    </div>
+                  @elseif ($foldInEditor)
+                    <div
+                      class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                      data-empty-element="ikon"
+                    >
+                      Ikon kosong
                     </div>
                   @endif
 
@@ -272,6 +324,13 @@
                             "AB"
                         }}
                       </div>
+                    @elseif ($foldInEditor)
+                      <div
+                      class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                      data-empty-element="foto-profil"
+                    >
+                      Foto profil kosong
+                    </div>
                     @endif
                   </div>
 
@@ -284,7 +343,7 @@
                       : (string) ($content["alt"] ?? "");
                     // Aturan emas yang sama dengan tombol: kartu yang sudah berupa tautan tidak boleh memuat <a> lagi; di pratinjau editor tidak ada tautan
                     $picLink = ($isPreview || $cardUrl) ? "" : (string) ($content["link"] ?? "");
-                    $pic = \App\Content\Blocks\ElementStyle::image($style);
+                    $pic = \App\Content\Blocks\ElementStyle::image($style, (array) config("cms.fonts", []));
                     // Keterangan (rilis 70b): peta bahasa {id, en}; bahasa kosong jatuh ke id. Tampilan = keterangan blok Gambar: tengah, kecil, miring, abu-abu
                     $picCap = is_array($content["caption"] ?? null)
                       ? trim((string) (($content["caption"][$lang] ?? "") !== "" ? $content["caption"][$lang] : ($content["caption"]["id"] ?? "")))
@@ -292,20 +351,41 @@
                   @endphp
 
                   @if ($picUrl)
-                    <figure class="{{ $pic['margin'] }} w-full">
-                      <div class="{{ $pic['wrap'] }}">
-                        @if ($picLink)
-                          <a href="{{ $picLink }}" class="block h-full w-full">
-                            <img src="{{ $picUrl }}" alt="{{ $picAlt }}" loading="lazy" class="{{ $pic['img'] }}" />
-                          </a>
-                        @else
-                          <img src="{{ $picUrl }}" alt="{{ $picAlt }}" loading="lazy" class="{{ $pic['img'] }}" />
+                    {{-- Rilis 144: lebar/letak/tinggi, blok warna bergeser (bingkai foto), garis tepi, dan keterangan bergaya: ImageStyle (data.style) --}}
+                    <figure class="{{ $pic['margin'] }} {{ $pic['fig'] }}">
+                      @if ($pic["outer"] !== "")
+                        <div class="{{ $pic["outer"] }}" @if ($pic["frame"]) style="{{ $pic["frame"]["pad"] }}" @endif>
+                      @endif
+                        @if ($pic["frame"])
+                          <div
+                            class="absolute {{ $pic["frame"]["color"] }} {{ $pic["radius"] }}"
+                            style="{{ $pic["frame"]["deco"] }}"
+                            aria-hidden="true"
+                          ></div>
                         @endif
-                      </div>
+                        <div class="{{ $pic['wrap'] }}">
+                          @if ($picLink)
+                            <a href="{{ $picLink }}" class="block h-full w-full">
+                              <img src="{{ $picUrl }}" alt="{{ $picAlt }}" loading="lazy" class="{{ $pic['img'] }}" />
+                            </a>
+                          @else
+                            <img src="{{ $picUrl }}" alt="{{ $picAlt }}" loading="lazy" class="{{ $pic['img'] }}" />
+                          @endif
+                        </div>
+                      @if ($pic["outer"] !== "")
+                        </div>
+                      @endif
                       @if ($picCap !== "")
-                        <figcaption class="mt-2 text-center text-sm leading-relaxed text-gray-500 italic">{{ $picCap }}</figcaption>
+                        <figcaption class="mt-2 text-center {{ $pic["cap"]["text"] }}">{!! $pic["cap"]["pilled"] ? '<span class="' . e($pic["cap"]["pill"]) . '">' . e($picCap) . "</span>" : e($picCap) !!}</figcaption>
                       @endif
                     </figure>
+                  @elseif ($foldInEditor)
+                    <div
+                      class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                      data-empty-element="gambar"
+                    >
+                      Gambar kosong
+                    </div>
                   @endif
 
                   {{-- 4. RENDER TOMBOL AKSI --}}
@@ -313,6 +393,19 @@
                   @php
                     // Label menggunakan multi-lang, URL tidak
                     $btnLabel = $content["label"][$lang] ?? ($content["label"]["id"] ?? "");
+                    // Rilis 148 (hanya kanvas): label bahasa ini kosong tetapi bahasa lain terisi = tampilkan yang terisi (diredupkan); semuanya kosong = penanda "Tombol kosong"
+                    $btnGhost = false;
+                    $btnEmpty = false;
+                    if ($foldInEditor && trim((string) $btnLabel) === "") {
+                      foreach (is_array($content["label"] ?? null) ? $content["label"] : [] as $otherLabel) {
+                        if (is_string($otherLabel) && trim($otherLabel) !== "") {
+                          $btnLabel = $otherLabel;
+                          $btnGhost = true;
+                          break;
+                        }
+                      }
+                      $btnEmpty = ! $btnGhost;
+                    }
                     $btnUrl = $content["url"] ?? "#";
                     $btnVariant = $style["variant"] ?? "solid";
                     $btnColor = $style["color"] ?? "foresty";
@@ -348,7 +441,10 @@
                   @endphp
 
                   @if ($btnLabel)
-                    <div class="{{ $btnMargin }} flex w-full {{ $wrapperAlign }}">
+                    <div
+                      class="{{ $btnMargin }} flex w-full {{ $wrapperAlign }}{{ $btnGhost ? " opacity-60" : "" }}"
+                      @if ($btnGhost) title="Belum diisi di bahasa ini; menampilkan bahasa lain" @endif
+                    >
                       {{-- Aturan Emas: Jika Kartu Induk punya URL, tombol ini JANGAN dirender sebagai tag <a> agar HTML tidak error --}}
                       <{{ $cardUrl ? 'span' : 'a' }}
                         {!! $cardUrl ? "" : 'href="' . htmlspecialchars($btnUrl) . '"' !!}
@@ -356,6 +452,13 @@
                       >
                         {{ $btnLabel }}
                       </{{ $cardUrl ? 'span' : 'a' }}>
+                    </div>
+                  @elseif ($btnEmpty)
+                    <div
+                      class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                      data-empty-element="tombol"
+                    >
+                      Tombol kosong
                     </div>
                   @endif
 
@@ -367,6 +470,15 @@
                       :lang="$lang"
                       :in-link="$cardUrl !== ''"
                     />
+                    {{-- Rilis 148 (hanya kanvas): Tombol tanpa satu pun tombol di dalamnya tidak menghasilkan apa-apa; beri penanda --}}
+                    @if ($foldInEditor && empty($el["data"]["buttons"]))
+                      <div
+                        class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                        data-empty-element="tombol-builder"
+                      >
+                        Tombol kosong
+                      </div>
+                    @endif
                   </div>
 
                   {{-- 4c. RENDER GARIS PEMISAH (rilis 124): garis di antara elemen lain; semua kelas dari daftar putih ElementStyle::divider() --}}
@@ -444,6 +556,50 @@
                           !!}
                         </div>
                       </div>
+                    </div>
+                  @elseif ($foldInEditor)
+                    <div
+                      class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                      data-empty-element="akordeon"
+                    >
+                      Akordeon kosong
+                    </div>
+                  @endif
+
+                  {{-- 6. RENDER BILAH PROGRES (rilis 145) --}}
+                @elseif ($type === "progress")
+                  @php
+                    $bars = \App\Content\Blocks\ProgressBars::view($el["data"] ?? [], $lang);
+                  @endphp
+
+                  @if ($bars["rows"] !== [])
+                    <div class="w-full min-w-0 {{ $bars["margin"] }}">
+                      @if ($bars["title"] !== "")
+                        <div class="{{ $bars["titleClass"] }}">{{ $bars["title"] }}</div>
+                      @endif
+                      <ul class="{{ $bars["list"] }}">
+                        @foreach ($bars["rows"] as $bar)
+                          <li class="{{ $bars["row"] }}">
+                            <span class="{{ $bars["label"] }}">{{ $bar["label"] }}</span>
+                            <span class="{{ $bars["value"] }}">{{ $bar["shown"] }}</span>
+                            <div class="{{ $bars["bar"] }}">
+                              <div class="{{ $bars["track"] }}" aria-hidden="true">
+                                <div class="{{ $bars["fill"] }} {{ $bar["color"] }}" style="width: {{ $bar["width"] }}%"></div>
+                              </div>
+                            </div>
+                          </li>
+                        @endforeach
+                      </ul>
+                      @if ($bars["note"] !== "")
+                        <div class="{{ $bars["noteClass"] }}">{{ $bars["note"] }}</div>
+                      @endif
+                    </div>
+                  @elseif ($foldInEditor)
+                    <div
+                      class="my-1 inline-block rounded-md border border-dashed border-gray-300 px-2 py-0.5 text-[11px] font-semibold text-gray-400"
+                      data-empty-element="bilah-progres"
+                    >
+                      Bilah progres kosong
                     </div>
                   @endif
                 @endif

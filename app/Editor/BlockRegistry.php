@@ -6,6 +6,7 @@ use App\Content\Blocks\BlockSanitizer;
 use App\Content\Blocks\BoxPadding;
 use App\Content\Blocks\ButtonStyle;
 use App\Content\Blocks\ElementStyle;
+use App\Content\Blocks\ImageStyle;
 use App\Content\Blocks\LayoutStyle;
 use App\Content\Blocks\SectionOrnament;
 use App\Content\Blocks\StepStyle;
@@ -177,6 +178,115 @@ final class BlockRegistry
         return Field::segmented('data.style.margin', 'Jarak Bawah', ElementStyle::MARGINS, $text ? ElementStyle::MARGIN_TEXT : ElementStyle::MARGIN_OTHER);
     }
 
+    // ------------------------------------------------------------------ Bilah Progres (rilis 145)
+
+    /** Kontrol elemen Bilah Progres. Daftar bilah dulu, lalu catatan, lalu gaya. */
+    private static function progressFields(): array
+    {
+        $P = \App\Content\Blocks\ProgressBars::class;
+        $bg = \App\Editor\PaletteOptions::colors('mini_bg_colors');
+        // alur bilah: abu-abu bawaan dan putih / hitam redup (untuk latar gelap / terang) di depan warna palet
+        $track = array_merge([
+            ['name' => 'Abu-abu', 'value' => 'bg-gray-200', 'preview' => 'bg-gray-200', 'hex' => '#E5E7EB', 'group' => 'Dasar'],
+            ['name' => 'Putih redup', 'value' => 'bg-white/10', 'preview' => 'bg-white/10', 'hex' => '#FFFFFF', 'group' => 'Dasar'],
+            ['name' => 'Putih sedang', 'value' => 'bg-white/25', 'preview' => 'bg-white/25', 'hex' => '#FFFFFF', 'group' => 'Dasar'],
+            ['name' => 'Hitam redup', 'value' => 'bg-black/10', 'preview' => 'bg-black/10', 'hex' => '#000000', 'group' => 'Dasar'],
+        ], $bg);
+
+        return [
+            Field::i18n('data.content.title', 'Judul (opsional)', max: $P::TITLE_MAX),
+            Field::repeater('data.items', 'Bilah', [
+                Field::i18n('label', 'Label', max: $P::LABEL_MAX),
+                Field::text('value', 'Angka (tanpa titik ribuan)', ['type' => 'number', 'min' => 0, 'step' => 'any', 'placeholder' => 'mis. 1170']),
+                Field::i18n('shown', 'Teks angka (opsional; kosong = angka di atas, ribuan otomatis)', max: $P::SHOWN_MAX),
+                Field::swatches('color', 'Warna Bilah', $bg, $P::BAR_COLOR_DEFAULT, 'bg'),
+            ], $P::itemDefaults(), $P::MAX_ITEMS, 'Bilah'),
+            Field::i18n('data.content.note', 'Catatan sumber (opsional)', multi: true, rows: 2, max: $P::NOTE_MAX),
+            Field::segmented('data.style.scale', 'Skala (angka terbesar = bilah penuh)', $P::SCALES, $P::SCALE_DEFAULT),
+            Field::text('data.style.max', 'Maksimum (angka yang membuat bilah penuh)', ['type' => 'number', 'min' => 0, 'step' => 'any'], ['data.style.scale', 'max']),
+            Field::segmented('data.style.layout', 'Tata Letak', $P::LAYOUTS, $P::LAYOUT_DEFAULT),
+            Field::segmented('data.style.height', 'Tebal Bilah', $P::HEIGHTS, $P::HEIGHT_DEFAULT),
+            Field::segmented('data.style.radius', 'Sudut Bilah', $P::RADII, $P::RADIUS_DEFAULT),
+            Field::swatches('data.style.track', 'Warna Alur Bilah', $track, $P::TRACK_DEFAULT, 'bg'),
+            Field::segmented('data.style.gap', 'Jarak Antar Bilah', $P::GAPS, $P::GAP_DEFAULT),
+            Field::select('data.style.font', 'Tipe Font Angka', config('cms.fonts', []), $P::FONT_DEFAULT, null, ['font' => true]),
+            Field::segmented('data.style.size', 'Ukuran Label', $P::SIZES, $P::SIZE_DEFAULT),
+            Field::segmented('data.style.value_size', 'Ukuran Angka', $P::VALUE_SIZES, $P::VALUE_SIZE_DEFAULT),
+            Field::swatches('data.style.label_color', 'Warna Label dan Catatan', \App\Editor\PaletteOptions::colors('text_colors'), $P::LABEL_COLOR_DEFAULT, 'text'),
+            Field::swatches('data.style.value_color', 'Warna Angka dan Judul', \App\Editor\PaletteOptions::colors('text_colors'), $P::VALUE_COLOR_DEFAULT, 'text'),
+            self::elementMargin(),
+        ];
+    }
+
+    // ------------------------------------------------------------------ Gambar (rilis 144): kontrol bersama blok dan elemen kartu
+
+    /** Pilihan Rasio: [nilai => label]. */
+    private static function imageRatioField(string $p, ?array $when = null, bool $whenHeight = true): Field
+    {
+        $f = Field::segmented($p . 'ratio', 'Rasio', ImageStyle::RATIOS, ImageStyle::RATIO_DEFAULT, $when);
+
+        return $when !== null && $whenHeight ? $f->whenDefault('h-auto') : $f;
+    }
+
+    /**
+     * Dekorasi gambar: blok warna bergeser (bingkai foto) dan garis tepi. $p = awalan kunci ("data." blok, "data.style." elemen).
+     *
+     * @return Field[]
+     */
+    private static function imageDecorFields(string $p): array
+    {
+        $frameOn = [$p . 'frame', ['br', 'bl', 'tr', 'tl']];
+        $borderOn = [$p . 'border', ['border', 'border-2', 'border-4', 'border-8']];
+        $glyphs = [];
+        foreach (ImageStyle::FRAMES as $value => [$title, $glyph]) {
+            $glyphs[] = ['value' => $value, 'glyph' => $glyph, 'title' => $title];
+        }
+
+        return [
+            Field::glyphs($p . 'frame', 'Blok Warna Bergeser (bingkai foto)', $glyphs, 'one', ImageStyle::FRAME_DEFAULT),
+            Field::segmented($p . 'frame_size', 'Jarak Geser', ImageStyle::FRAME_SIZE_LABELS, ImageStyle::FRAME_SIZE_DEFAULT, $frameOn),
+            Field::swatches($p . 'frame_color', 'Warna Blok', \App\Editor\PaletteOptions::colors('mini_bg_colors'), ImageStyle::FRAME_COLOR_DEFAULT, 'bg', $frameOn),
+            Field::segmented($p . 'border', 'Garis Tepi (px)', ImageStyle::BORDERS, ImageStyle::BORDER_DEFAULT),
+            Field::segmented($p . 'border_style', 'Mode Garis', ImageStyle::BORDER_STYLES, ImageStyle::BORDER_STYLE_DEFAULT, $borderOn),
+            Field::swatches($p . 'border_color', 'Warna Garis', array_merge(
+                \App\Editor\PaletteOptions::colors('card_border_colors'),
+                [['name' => 'Abu-abu', 'value' => 'border-gray-200', 'preview' => 'bg-gray-200', 'hex' => '#E5E7EB', 'group' => 'Dasar']],
+            ), ImageStyle::BORDER_COLOR_DEFAULT, 'preview', $borderOn),
+        ];
+    }
+
+    /**
+     * Kelompok "Keterangan gambar": isi keterangan + font, ukuran, gaya, warna, dan mode kapsul. Semuanya SATU kotak tersendiri
+     * setelah kontrol gambar (Field::inGroup). $captionKey = kunci isi keterangan (blok: data.caption, elemen: data.content.caption).
+     *
+     * @return Field[]
+     */
+    private static function imageCaptionFields(string $p, string $captionKey): array
+    {
+        $pillOn = [$p . 'cap_pill', true];
+        $g = 'Keterangan gambar';
+        $fields = [
+            Field::i18n($captionKey, 'Keterangan Gambar (opsional)'),
+            Field::select($p . 'cap_font', 'Tipe Font', ['' => 'Bawaan'] + (array) config('cms.fonts', []), '', null, ['font' => true]),
+            Field::segmented($p . 'cap_size', 'Ukuran', ImageStyle::CAP_SIZES, ImageStyle::CAP_SIZE_DEFAULT),
+            Field::segmented($p . 'cap_style', 'Gaya', ImageStyle::CAP_STYLES, ImageStyle::CAP_STYLE_DEFAULT),
+            // Abu-abu = warna keterangan sebelum rilis 144 (bawaan); di luar palet, jadi ditambahkan sebagai pilihan
+            Field::swatches($p . 'cap_color', 'Warna Teks', array_merge(
+                \App\Editor\PaletteOptions::colors('text_colors'),
+                [['name' => 'Abu-abu', 'value' => 'text-gray-500', 'hex' => '#6B7280', 'group' => 'Dasar']],
+            ), ImageStyle::CAP_COLOR_DEFAULT, 'text'),
+            Field::toggle($p . 'cap_pill', 'Mode Pill'),
+            Field::segmented($p . 'cap_pad', 'Ruang Dalam Pill', ImageStyle::CAP_PAD_LABELS, ImageStyle::CAP_PAD_DEFAULT, $pillOn),
+            Field::segmented($p . 'cap_radius', 'Sudut Pill', self::shapes(ImageStyle::CAP_RADII), ImageStyle::CAP_RADIUS_DEFAULT, $pillOn, ['compact' => true]),
+            Field::swatches($p . 'cap_bg', 'Warna Latar Pill', \App\Editor\PaletteOptions::colors('mini_bg_colors'), ImageStyle::CAP_BG_DEFAULT, 'bg', $pillOn),
+            Field::segmented($p . 'cap_border', 'Garis Tepi Pill (px)', ImageStyle::CAP_BORDERS, ImageStyle::CAP_BORDER_DEFAULT, $pillOn),
+            Field::segmented($p . 'cap_border_style', 'Mode Garis Pill', ImageStyle::BORDER_STYLES, ImageStyle::BORDER_STYLE_DEFAULT, [$p . 'cap_border', ['border', 'border-2', 'border-4']])->withAnd($pillOn),
+            Field::swatches($p . 'cap_border_color', 'Warna Garis Pill', \App\Editor\PaletteOptions::colors('card_border_colors'), ImageStyle::BORDER_COLOR_DEFAULT, 'preview', [$p . 'cap_border', ['border', 'border-2', 'border-4']])->withAnd($pillOn),
+        ];
+
+        return array_map(fn (Field $f) => $f->inGroup($g), $fields);
+    }
+
     private static function dot(string $value, string $title, string $dot, bool $ring = false): array
     {
         return ['value' => $value, 'title' => $title, 'dot' => $dot, 'dot_ring' => $ring];
@@ -229,6 +339,8 @@ final class BlockRegistry
             ]),
 
             new BlockType('section-divider', 'Pemisah Seksi', 'between-horizontal-start', 'block', [
+                // Rilis 146: menyembunyikan pemisah + SELURUH isi seksinya dari situs (tidak dirender, tidak masuk daftar isi). Di editor tetap tampil, diredupkan.
+                Field::toggle('data.hidden', 'Sembunyikan seksi ini dari situs (isinya ikut disembunyikan)'),
                 Field::swatches('data.background', 'Warna Latar Seksi', \App\Editor\PaletteOptions::colors('bg_colors'), 'bg-paper', 'bg'),
                 // Rilis 59: Otomatis (bawaan) = teks yang terbaca di atas latar yang dipilih, dari palet (text-{slot}-on). Gelap/Terang = penimpaan manual.
                 Field::segmented('data.text_color', 'Warna Teks', [
@@ -355,16 +467,14 @@ final class BlockRegistry
             new BlockType('image', 'Gambar', 'image-plus', 'block', [
                 Field::media('data', 'Pilih gambar dari File Manager'),
                 Field::text('data.alt_text', 'Teks Alternatif (SEO dan pembaca layar)', ['placeholder' => 'Jelaskan isi gambar']),
-                Field::i18n('data.caption', 'Keterangan Gambar (opsional)'),
                 Field::segmented('data.width', 'Lebar', [
                     'w-full' => 'Penuh', 'w-screen' => 'Layar penuh (banner)', 'w-3/4' => '3/4', 'w-1/2' => '1/2', 'w-1/3' => '1/3',
                 ], 'w-full'),
+                // Rilis 144: lebar maksimum (angka = rem); berlaku bersama Lebar (yang lebih sempit menang)
+                Field::segmented('data.max_width', 'Lebar Maksimum (angka = rem)', ImageStyle::MAX_WIDTHS, ImageStyle::MAX_WIDTH_DEFAULT),
                 Field::segmented('data.align', 'Posisi', ['mr-auto' => 'Kiri', 'mx-auto' => 'Tengah', 'ml-auto' => 'Kanan'], 'mx-auto'),
-                Field::segmented('data.radius', 'Sudut', [
-                    'rounded-none' => 'Siku', 'rounded-lg' => 'Halus', 'rounded-2xl' => 'Bulat', 'rounded-3xl' => 'Sangat bulat',
-                ], 'rounded-none'),
-                // Rilis 100: nyala bila belum dipilih (dulu semua gambar berbayangan; data lama tidak berubah)
-                Field::toggle('data.shadow', 'Bayangan', null, true),
+                // Rilis 144: rasio (hanya saat Tinggi = Auto; tinggi tetap / penuh menentukan bentuknya sendiri)
+                self::imageRatioField('data.', ['data.height', 'h-auto']),
                 // Tinggi (rilis 35): Otomatis = mengikuti rasio gambar; Penuh = mengisi tinggi kolom (di dalam Kolom yang diregangkan ke
                 // kolom tertinggi); angka = tinggi tetap, gambar dipotong/diletakkan sesuai "Pemotongan".
                 Field::segmented('data.height', 'Tinggi (angka = rem)', LayoutStyle::IMAGE_HEIGHT, LayoutStyle::IMAGE_HEIGHT_DEFAULT),
@@ -372,7 +482,16 @@ final class BlockRegistry
                     'max-h-none' => 'Bebas', 'max-h-64' => '16rem', 'max-h-96' => '24rem', 'max-h-[32rem]' => '32rem', 'max-h-[40rem]' => '40rem',
                 ], 'max-h-none'),
                 Field::segmented('data.object_fit', 'Pemotongan', ['object-cover' => 'Penuhi (potong)', 'object-contain' => 'Utuh'], 'object-cover'),
+                Field::segmented('data.radius', 'Sudut', [
+                    'rounded-none' => 'Siku', 'rounded-lg' => 'Halus', 'rounded-2xl' => 'Bulat', 'rounded-3xl' => 'Sangat bulat',
+                ], 'rounded-none'),
+                // Rilis 100: nyala bila belum dipilih (dulu semua gambar berbayangan; data lama tidak berubah)
+                Field::toggle('data.shadow', 'Bayangan', null, true),
+                // Rilis 144: blok warna bergeser (bingkai foto) dan garis tepi
+                ...self::imageDecorFields('data.'),
                 Field::segmented('data.margin_bottom', 'Jarak Bawah', self::marginBottom(), Spacing::DEFAULT),
+                // Rilis 144: keterangan = kelompok tersendiri setelah kontrol gambar
+                ...self::imageCaptionFields('data.', 'data.caption'),
             ]),
 
             // Kartu Builder: kartu → kolom → elemen. Kontrol blok di sini; daftar kartu, kolom, dan elemen digambar <x-editor.cards>
@@ -536,17 +655,34 @@ final class BlockRegistry
             new BlockType('image', 'Gambar', 'image-plus', 'element', [
                 Field::media('data.content', 'Gambar'),
                 Field::text('data.content.alt', 'Teks Alternatif', ['placeholder' => 'Teks Alternatif (Untuk SEO & Tunanetra)']),
-                Field::i18n('data.content.caption', 'Keterangan Gambar (opsional)'),
                 Field::urlLink('data.content.link', 'Tautan gambar (opsional)'),
-                Field::segmented('data.style.ratio', 'Rasio', ElementStyle::RATIOS, ElementStyle::RATIO_DEFAULT),
-                Field::segmented('data.style.fit', 'Isi Kotak', ElementStyle::FITS, ElementStyle::FIT_DEFAULT, ['data.style.ratio', ['1/1', '4/3', '3/2', '16/9']]),
+                // Rilis 144: ukuran (lebar, lebar maksimum, rata, rasio, tinggi, tinggi maksimum): sama dengan blok Gambar
+                Field::segmented('data.style.width', 'Lebar', ImageStyle::WIDTHS, ImageStyle::WIDTH_DEFAULT),
+                Field::segmented('data.style.max_width', 'Lebar Maksimum (angka = rem)', ImageStyle::MAX_WIDTHS, ImageStyle::MAX_WIDTH_DEFAULT),
+                Field::segmented('data.style.align', 'Posisi', ImageStyle::ALIGNS, ImageStyle::ALIGN_DEFAULT),
+                self::imageRatioField('data.style.', ['data.style.height', 'h-auto']),
+                Field::segmented('data.style.height', 'Tinggi (angka = rem)', LayoutStyle::IMAGE_HEIGHT, LayoutStyle::IMAGE_HEIGHT_DEFAULT),
+                Field::segmented('data.style.max_height', 'Tinggi Maksimum', ImageStyle::MAX_HEIGHTS, ImageStyle::MAX_HEIGHT_DEFAULT),
+                Field::segmented('data.style.fit', 'Isi Kotak', ElementStyle::FITS, ElementStyle::FIT_DEFAULT),
                 Field::segmented('data.style.radius', 'Sudut', ElementStyle::RADII, ElementStyle::RADIUS_DEFAULT),
                 // Rilis 100: mati bila belum dipilih (elemen Gambar di kartu selama ini tanpa bayangan)
                 Field::toggle('data.style.shadow', 'Bayangan', null, false),
+                ...self::imageDecorFields('data.style.'),
                 self::elementMargin(),
+                ...self::imageCaptionFields('data.style.', 'data.content.caption'),
             ], defaults: [
                 'content' => ['url' => '', 'media_id' => null, 'alt' => '', 'caption' => '@locales', 'link' => '', 'link_label' => ''],
-                'style' => ['ratio' => ElementStyle::RATIO_DEFAULT, 'fit' => ElementStyle::FIT_DEFAULT, 'radius' => ElementStyle::RADIUS_DEFAULT, 'shadow' => false, 'margin' => ElementStyle::MARGIN_OTHER],
+                'style' => [
+                    'ratio' => ElementStyle::RATIO_DEFAULT, 'fit' => ElementStyle::FIT_DEFAULT, 'radius' => ElementStyle::RADIUS_DEFAULT, 'shadow' => false, 'margin' => ElementStyle::MARGIN_OTHER,
+                    // Rilis 144: nilai bawaan kontrol baru (elemen yang sudah ada tanpa kunci ini tampil persis seperti dulu)
+                    'width' => ImageStyle::WIDTH_DEFAULT, 'max_width' => ImageStyle::MAX_WIDTH_DEFAULT, 'align' => ImageStyle::ALIGN_DEFAULT,
+                    'height' => LayoutStyle::IMAGE_HEIGHT_DEFAULT, 'max_height' => ImageStyle::MAX_HEIGHT_DEFAULT,
+                    'frame' => ImageStyle::FRAME_DEFAULT, 'frame_size' => ImageStyle::FRAME_SIZE_DEFAULT, 'frame_color' => ImageStyle::FRAME_COLOR_DEFAULT,
+                    'border' => ImageStyle::BORDER_DEFAULT, 'border_style' => ImageStyle::BORDER_STYLE_DEFAULT, 'border_color' => ImageStyle::BORDER_COLOR_DEFAULT,
+                    'cap_font' => '', 'cap_size' => ImageStyle::CAP_SIZE_DEFAULT, 'cap_style' => ImageStyle::CAP_STYLE_DEFAULT, 'cap_color' => ImageStyle::CAP_COLOR_DEFAULT,
+                    'cap_pill' => false, 'cap_pad' => ImageStyle::CAP_PAD_DEFAULT, 'cap_radius' => ImageStyle::CAP_RADIUS_DEFAULT, 'cap_bg' => ImageStyle::CAP_BG_DEFAULT,
+                    'cap_border' => ImageStyle::CAP_BORDER_DEFAULT, 'cap_border_style' => ImageStyle::BORDER_STYLE_DEFAULT, 'cap_border_color' => ImageStyle::BORDER_COLOR_DEFAULT,
+                ],
             ]),
 
             // Rilis 102: Tombol di dalam kartu (nama jenis sama dengan blok Tombol; blok dan elemen dipisah oleh `kind`, seperti Gambar).
@@ -606,6 +742,45 @@ final class BlockRegistry
             ], defaults: [
                 'content' => ['more' => '@locales', 'less' => '@locales'],
                 'style' => ['look' => 'link', 'align' => 'start', 'open' => false, 'margin' => ElementStyle::MARGIN_OTHER],
+            ]),
+
+            // Rilis 145: Bilah Progres (diagram bilah mendatar: label + angka + bilah). Lihat ProgressBars.
+            new BlockType(\App\Content\Blocks\ProgressBars::TYPE, 'Bilah Progres', 'gauge', 'element', self::progressFields(), defaults: [
+                'content' => ['title' => '@locales', 'note' => '@locales'],
+                'items' => [\App\Content\Blocks\ProgressBars::itemDefaults(), \App\Content\Blocks\ProgressBars::itemDefaults()],
+                'style' => [
+                    'scale' => \App\Content\Blocks\ProgressBars::SCALE_DEFAULT, 'max' => '',
+                    'layout' => \App\Content\Blocks\ProgressBars::LAYOUT_DEFAULT, 'height' => \App\Content\Blocks\ProgressBars::HEIGHT_DEFAULT,
+                    'radius' => \App\Content\Blocks\ProgressBars::RADIUS_DEFAULT, 'track' => \App\Content\Blocks\ProgressBars::TRACK_DEFAULT,
+                    'gap' => \App\Content\Blocks\ProgressBars::GAP_DEFAULT, 'font' => \App\Content\Blocks\ProgressBars::FONT_DEFAULT,
+                    'size' => \App\Content\Blocks\ProgressBars::SIZE_DEFAULT, 'value_size' => \App\Content\Blocks\ProgressBars::VALUE_SIZE_DEFAULT,
+                    'label_color' => \App\Content\Blocks\ProgressBars::LABEL_COLOR_DEFAULT, 'value_color' => \App\Content\Blocks\ProgressBars::VALUE_COLOR_DEFAULT,
+                    'margin' => ElementStyle::MARGIN_OTHER,
+                ],
+            ]),
+
+            // Rilis 145: Baris. Wadah yang menjajarkan elemen lain sejajar (ikon + teks, angka + label, ...). Isinya diatur di daftar kartu
+            // (tambah, geser, hapus elemen di dalam Baris); panel ini mengatur tata letaknya. Lihat CardRow.
+            new BlockType(\App\Content\Blocks\CardRow::TYPE, 'Baris', 'columns-2', 'element', [
+                Field::segmented('data.style.valign', 'Rata Vertikal Isi', \App\Content\Blocks\CardRow::VALIGNS, \App\Content\Blocks\CardRow::VALIGN_DEFAULT),
+                Field::segmented('data.style.justify', 'Rata Horizontal Isi', \App\Content\Blocks\CardRow::JUSTIFIES, \App\Content\Blocks\CardRow::JUSTIFY_DEFAULT),
+                Field::segmented('data.style.gap', 'Jarak Antar Elemen', \App\Content\Blocks\CardRow::GAPS, \App\Content\Blocks\CardRow::GAP_DEFAULT),
+                Field::segmented('data.style.wrap', 'Bila Tidak Muat', \App\Content\Blocks\CardRow::WRAPS, \App\Content\Blocks\CardRow::WRAP_DEFAULT),
+                Field::segmented('data.style.width', 'Lebar Baris', \App\Content\Blocks\CardRow::WIDTHS, \App\Content\Blocks\CardRow::WIDTH_DEFAULT),
+                Field::segmented('data.style.look', 'Tampilan', \App\Content\Blocks\CardRow::LOOKS, \App\Content\Blocks\CardRow::LOOK_DEFAULT),
+                Field::swatches('data.style.bg', 'Warna Latar', \App\Editor\PaletteOptions::colors('mini_bg_colors'), \App\Content\Blocks\CardRow::BG_DEFAULT, 'bg', ['data.style.look', 'box']),
+                Field::segmented('data.style.radius', 'Sudut', \App\Content\Blocks\CardRow::RADII, \App\Content\Blocks\CardRow::RADIUS_DEFAULT, ['data.style.look', 'box']),
+                Field::segmented('data.style.pad', 'Ruang Dalam', \App\Content\Blocks\CardRow::PADS, \App\Content\Blocks\CardRow::PAD_DEFAULT, ['data.style.look', 'box']),
+                self::elementMargin(),
+            ], defaults: [
+                'items' => [],
+                'style' => [
+                    'valign' => \App\Content\Blocks\CardRow::VALIGN_DEFAULT, 'justify' => \App\Content\Blocks\CardRow::JUSTIFY_DEFAULT,
+                    'gap' => \App\Content\Blocks\CardRow::GAP_DEFAULT, 'wrap' => \App\Content\Blocks\CardRow::WRAP_DEFAULT,
+                    'width' => \App\Content\Blocks\CardRow::WIDTH_DEFAULT, 'look' => \App\Content\Blocks\CardRow::LOOK_DEFAULT,
+                    'bg' => \App\Content\Blocks\CardRow::BG_DEFAULT, 'radius' => \App\Content\Blocks\CardRow::RADIUS_DEFAULT,
+                    'pad' => \App\Content\Blocks\CardRow::PAD_DEFAULT, 'margin' => ElementStyle::MARGIN_OTHER,
+                ],
             ]),
         ];
 
