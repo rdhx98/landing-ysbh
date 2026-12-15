@@ -14,7 +14,14 @@ namespace App\Content\Blocks;
  *       items: [{id, type:"element", elementType, data{content, style}, grow?:bool}, ...]   (paling banyak MAX_ITEMS; jenis di ALLOWED)
  *       style: {valign, justify, gap, wrap, width, look, bg, radius, pad, margin}
  *   }}
- *   grow (per item): true = item mengisi sisa lebar baris; kosong / false = selebar isinya (bawaan).
+ *   grow (per item, lama): true = item mengisi sisa lebar baris; kosong / false = selebar isinya (bawaan).
+ *   Rilis 149: setiap item = satu KOLOM dengan tiga pengaturan, semuanya opsional:
+ *     width : bobot lebar relatif (WEIGHTS: 0 = Auto/selebar isinya, 1, 2, 3, 4, 6). Ada = menggantikan `grow`; tidak ada = ikut `grow` (true = bobot 1).
+ *             Lebar = bobot / jumlah bobot, jadi kolom pada Baris-Baris bersusun (tabel) sejajar apa pun isinya.
+ *     ax    : rata isi di dalam kolom, sumbu x (l | c | r). Bawaan tampilan: l (Kiri).
+ *     ay    : rata isi di dalam kolom, sumbu y (t | c | b). Bawaan tampilan: mengikuti Rata vertikal Baris (bawaan Tengah).
+ *   Item TANPA ax/ay tampil persis seperti sebelum rilis 149. Begitu salah satunya ada, item menjadi sel (flex-col) yang meregang setinggi baris
+ *   (kecuali Baris memakai "Garis dasar teks": baseline tidak bisa dipadukan dengan sel yang meregang, jadi hanya sumbu x yang berlaku).
  *
  * Renderer memakai flatten(): daftar elemen sebuah kolom diubah menjadi urutan datar dengan penanda row-open / item-open / item-close /
  * row-close, jadi satu berkas renderer cukup (tanpa berkas bagian tambahan). Semua nilai gaya berasal dari daftar tertutup atau kelas
@@ -22,6 +29,8 @@ namespace App\Content\Blocks;
  * flex items-start items-center items-end items-baseline justify-start justify-center justify-end justify-between gap-2 gap-3 gap-5
  * flex-nowrap flex-wrap w-full w-fit rounded-md rounded-xl rounded-full px-3 py-1.5 px-4 py-2.5 px-5 py-4 min-w-min shrink-0 flex-1 min-w-[10rem]
  * [&>*]:mb-0!
+ * Rilis 149 (bobot lebar dan sel): flex-[2] flex-[3] flex-[4] flex-[6] flex-col self-stretch
+ * items-start items-center items-end justify-start justify-center justify-end text-left text-center text-right
  */
 final class CardRow
 {
@@ -36,7 +45,8 @@ final class CardRow
 
     public const VALIGN_DEFAULT = 'items-center';
 
-    public const JUSTIFIES = ['' => 'Ikuti kolom', 'justify-start' => 'Kiri', 'justify-center' => 'Tengah', 'justify-end' => 'Kanan', 'justify-between' => 'Tersebar'];
+    /** Rilis 149: label panel "Posisi Kolom" (nilai sama dengan sebelumnya). "Ikuti kartu" = mengikuti rata isi kolom KARTU (bukan kolom Baris). */
+    public const JUSTIFIES = ['' => 'Ikuti kartu', 'justify-start' => 'Kiri', 'justify-center' => 'Tengah', 'justify-end' => 'Kanan', 'justify-between' => 'Tersebar'];
 
     public const JUSTIFY_DEFAULT = '';
 
@@ -66,6 +76,25 @@ final class CardRow
 
     public const BG_DEFAULT = 'bg-aurum-soft';
 
+    /** Rilis 149: bobot lebar kolom. 0 = Auto (selebar isinya). Kelas ditulis lengkap supaya terbaca pemindai Tailwind. */
+    public const WEIGHTS = [0 => 'Auto', 1 => '1', 2 => '2', 3 => '3', 4 => '4', 6 => '6'];
+
+    public const WEIGHT_CLASSES = [1 => 'flex-1', 2 => 'flex-[2]', 3 => 'flex-[3]', 4 => 'flex-[4]', 6 => 'flex-[6]'];
+
+    /** Rilis 149: rata isi di dalam kolom, sumbu x → [kelas sumbu silang kolom, kelas rata teks]. */
+    public const AX = ['l' => ['items-start', 'text-left'], 'c' => ['items-center', 'text-center'], 'r' => ['items-end', 'text-right']];
+
+    public const AX_LABELS = ['l' => 'Kiri', 'c' => 'Tengah', 'r' => 'Kanan'];
+
+    public const AX_DEFAULT = 'l';
+
+    /** Rilis 149: rata isi di dalam kolom, sumbu y → kelas sumbu utama kolom. */
+    public const AY = ['t' => 'justify-start', 'c' => 'justify-center', 'b' => 'justify-end'];
+
+    public const AY_LABELS = ['t' => 'Atas', 'c' => 'Tengah', 'b' => 'Bawah'];
+
+    public const AY_DEFAULT = 'c';
+
     /** Nilai gaya (kunci data.style) yang sudah disaring ke daftar tertutup. */
     public static function style(mixed $style): array
     {
@@ -85,7 +114,7 @@ final class CardRow
         ];
     }
 
-    /** Rata horizontal efektif: pilihan Baris, atau (Ikuti kolom) mengikuti rata isi kolom. */
+    /** Rata horizontal efektif (Posisi Kolom): pilihan Baris, atau (Ikuti kartu) mengikuti rata isi kolom kartu. */
     public static function justify(array $style, string $colAlign): string
     {
         $j = $style['justify'];
@@ -113,16 +142,78 @@ final class CardRow
 
     /**
      * Kelas pembungkus SATU item: teks boleh mengecil dan membungkus per kata tetapi tidak lebih sempit dari kata terpanjangnya (min-w-min; angka besar tidak tertimpa label); elemen berukuran tetap (ikon, foto, inisial, gambar, tombol) tidak
-     * boleh terjepit (shrink-0). "Isi sisa" membuat item mengambil sisa lebar (di mode Boleh turun, item turun bila sisa kurang dari 10rem).
+     * boleh terjepit (shrink-0). Bobot lebar (rilis 149; `grow` lama = bobot 1) membuat item mengambil sisa lebar menurut bobotnya (di mode Boleh turun, item turun bila sisa kurang dari 10rem).
+     * $cell = kelas sel dari cellClass() (rata isi di dalam kolom); kosong = item tampil seperti sebelum rilis 149.
      * Jarak bawah elemen di dalam Baris dinolkan: jarak antar item diatur Baris (gap), jarak bawah diatur Baris.
      */
-    public static function itemClass(string $elementType, bool $grow, string $wrap): string
+    public static function itemClass(string $elementType, bool $grow, string $wrap, ?int $weight = null, string $cell = ''): string
     {
-        if ($grow) {
-            return ($wrap === 'flex-wrap' ? 'min-w-[10rem]' : 'min-w-min') . ' flex-1 [&>*]:mb-0!';
+        $w = $weight ?? ($grow ? 1 : 0);
+        $parts = $w > 0 && isset(self::WEIGHT_CLASSES[$w])
+            ? [$wrap === 'flex-wrap' ? 'min-w-[10rem]' : 'min-w-min', self::WEIGHT_CLASSES[$w]]
+            : [$elementType === 'text' ? 'min-w-min' : 'shrink-0'];
+        if ($cell !== '') {
+            $parts[] = $cell;
+        }
+        $parts[] = '[&>*]:mb-0!';
+
+        return implode(' ', $parts);
+    }
+
+    /** Rilis 149: bobot lebar efektif sebuah item: `width` sah (WEIGHTS) bila ada, kalau tidak `grow === true` = 1, selain itu 0 (Auto). */
+    public static function weight(array $item): int
+    {
+        if (array_key_exists('width', $item)) {
+            $w = self::pickWeight($item['width']);
+            if ($w !== null) {
+                return $w;
+            }
         }
 
-        return ($elementType === 'text' ? 'min-w-min' : 'shrink-0') . ' [&>*]:mb-0!';
+        return ($item['grow'] ?? false) === true ? 1 : 0;
+    }
+
+    /** Rilis 149: bobot sah (int dalam WEIGHTS; teks angka diterima) atau null. */
+    public static function pickWeight(mixed $v): ?int
+    {
+        if (is_string($v) && ctype_digit($v)) {
+            $v = (int) $v;
+        }
+
+        return is_int($v) && isset(self::WEIGHTS[$v]) ? $v : null;
+    }
+
+    /** Rilis 149: sumbu rata sah ($map = AX atau AY) atau null. */
+    public static function pickAxis(mixed $v, array $map): ?string
+    {
+        return is_string($v) && isset($map[$v]) ? $v : null;
+    }
+
+    /** Rilis 149: sumbu y bawaan sebuah kolom = Rata vertikal Baris (Atas / Bawah; Tengah dan lainnya = Tengah). */
+    public static function ayFromRow(string $rowValign): string
+    {
+        return $rowValign === 'items-start' ? 't' : ($rowValign === 'items-end' ? 'b' : 'c');
+    }
+
+    /**
+     * Rilis 149: kelas SEL sebuah item (rata isi di dalam kolom). Kosong bila item tidak punya ax maupun ay: tampil seperti dulu.
+     * Sel = flex-col yang meregang setinggi baris: sumbu x = items-* (+ text-* supaya teks berbaris banyak ikut rata), sumbu y = justify-*.
+     * Baris "Garis dasar teks": tanpa self-stretch dan tanpa sumbu y (baseline tidak bisa dipadukan dengan sel yang meregang).
+     */
+    public static function cellClass(array $item, string $rowValign): string
+    {
+        $ax = self::pickAxis($item['ax'] ?? null, self::AX);
+        $ay = self::pickAxis($item['ay'] ?? null, self::AY);
+        if ($ax === null && $ay === null) {
+            return '';
+        }
+        $parts = ['flex', 'flex-col', ...self::AX[$ax ?? self::AX_DEFAULT]];
+        if ($rowValign !== 'items-baseline') {
+            $parts[] = 'self-stretch';
+            $parts[] = self::AY[$ay ?? self::ayFromRow($rowValign)];
+        }
+
+        return implode(' ', $parts);
     }
 
     // ------------------------------------------------------------------ untuk renderer
@@ -161,7 +252,7 @@ final class CardRow
             }
             $out[] = ['elementType' => 'row-open', 'id' => $el['id'] ?? '', 'row' => ['class' => self::rowClass($data['style'] ?? null, $colAlign)]];
             foreach ($items as $item) {
-                $out[] = ['elementType' => 'item-open', 'itemClass' => self::itemClass((string) $item['elementType'], ($item['grow'] ?? false) === true, $style['wrap'])];
+                $out[] = ['elementType' => 'item-open', 'itemClass' => self::itemClass((string) $item['elementType'], ($item['grow'] ?? false) === true, $style['wrap'], self::weight($item), self::cellClass($item, $style['valign']))];
                 $out[] = $item;
                 $out[] = ['elementType' => 'item-close'];
             }
@@ -194,7 +285,7 @@ final class CardRow
 
     /**
      * Bersihkan data Baris: item di luar ALLOWED dibuang, paling banyak MAX_ITEMS, tiap item dibersihkan oleh $cleanItem (pembersih elemen kartu
-     * biasa, jadi tautan / ikon / alamat gambar di dalam Baris disaring sama seperti di luar), `grow` menjadi bool, gaya Baris disaring.
+     * biasa, jadi tautan / ikon / alamat gambar di dalam Baris disaring sama seperti di luar), `grow` menjadi bool, `width` / `ax` / `ay` (rilis 149) hanya bila sah, gaya Baris disaring.
      *
      * @param  callable(array):array  $cleanItem
      */
@@ -207,6 +298,21 @@ final class CardRow
                 $it['type'] = 'element';
                 if (array_key_exists('grow', $it)) {
                     $it['grow'] = $it['grow'] === true;
+                }
+                // Rilis 149: bobot lebar dan rata isi kolom: hanya nilai sah yang disimpan; selebihnya kuncinya dibuang (= tidak diatur)
+                $w = array_key_exists('width', $it) ? self::pickWeight($it['width']) : null;
+                if ($w !== null) {
+                    $it['width'] = $w;
+                } else {
+                    unset($it['width']);
+                }
+                foreach (['ax' => self::AX, 'ay' => self::AY] as $k => $map) {
+                    $a = array_key_exists($k, $it) ? self::pickAxis($it[$k], $map) : null;
+                    if ($a !== null) {
+                        $it[$k] = $a;
+                    } else {
+                        unset($it[$k]);
+                    }
                 }
                 $items[] = $it;
             }

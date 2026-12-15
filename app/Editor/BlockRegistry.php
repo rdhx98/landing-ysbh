@@ -761,9 +761,10 @@ final class BlockRegistry
 
             // Rilis 145: Baris. Wadah yang menjajarkan elemen lain sejajar (ikon + teks, angka + label, ...). Isinya diatur di daftar kartu
             // (tambah, geser, hapus elemen di dalam Baris); panel ini mengatur tata letaknya. Lihat CardRow.
+            // Rilis 149: "Posisi Kolom" (dulu Rata Horizontal Isi) = posisi kelompok kolom bila ada sisa lebar; lebar dan rata isi tiap kolom di komponen editor.row-columns.
             new BlockType(\App\Content\Blocks\CardRow::TYPE, 'Baris', 'columns-2', 'element', [
                 Field::segmented('data.style.valign', 'Rata Vertikal Isi', \App\Content\Blocks\CardRow::VALIGNS, \App\Content\Blocks\CardRow::VALIGN_DEFAULT),
-                Field::segmented('data.style.justify', 'Rata Horizontal Isi', \App\Content\Blocks\CardRow::JUSTIFIES, \App\Content\Blocks\CardRow::JUSTIFY_DEFAULT),
+                Field::segmented('data.style.justify', 'Posisi Kolom', \App\Content\Blocks\CardRow::JUSTIFIES, \App\Content\Blocks\CardRow::JUSTIFY_DEFAULT),
                 Field::segmented('data.style.gap', 'Jarak Antar Elemen', \App\Content\Blocks\CardRow::GAPS, \App\Content\Blocks\CardRow::GAP_DEFAULT),
                 Field::segmented('data.style.wrap', 'Bila Tidak Muat', \App\Content\Blocks\CardRow::WRAPS, \App\Content\Blocks\CardRow::WRAP_DEFAULT),
                 Field::segmented('data.style.width', 'Lebar Baris', \App\Content\Blocks\CardRow::WIDTHS, \App\Content\Blocks\CardRow::WIDTH_DEFAULT),
@@ -781,7 +782,8 @@ final class BlockRegistry
                     'bg' => \App\Content\Blocks\CardRow::BG_DEFAULT, 'radius' => \App\Content\Blocks\CardRow::RADIUS_DEFAULT,
                     'pad' => \App\Content\Blocks\CardRow::PAD_DEFAULT, 'margin' => ElementStyle::MARGIN_OTHER,
                 ],
-            ]),
+            ], component: 'editor.row-columns'), // rilis 149: bagian "Kolom" (lebar dan rata isi per item) di bawah kontrol utama
+
         ];
 
         $all = [];
