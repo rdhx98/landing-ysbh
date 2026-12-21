@@ -1,4 +1,5 @@
 {{--
+  Rilis 150: aturan scroll-padding-top (variabel --ysbh-anchor-offset / --ysbh-nav-clearance) di blok CSS bawah: anchor tidak lagi tertutup navbar lengket desktop; di mobile (navbar di bawah) jarak atas 0.
   Rilis 148: <x-palette-style /> (palet warna dari CMS) kini ADA di berkas ini, sesudah @vite. Berkas ini diganti setiap pasang-landing; sebelumnya baris itu hilang tiap kali dan palet tidak termuat.
   Rilis 24: tag hreflang dari $alternates (bahasa => alamat; diisi komponen halaman lewat view()->share) + x-default = bahasa bawaan; beranda juga 'id.home'.
   Rilis 13. Perubahan dari berkas lama:
@@ -81,6 +82,13 @@
         /* Menimpa warna CSS di Tailwind dengan pilihan dari CMS */
         --color-paper: {{ $landingBg }};
     }
+    /* Rilis 150: lompatan ke anchor (#bagian, daftar isi, tombol anchor, tautan lintas halaman, fokus papan ketik) memperhitungkan navbar.
+       Navbar lengket hanya ada di ATAS dari md (768px) ke atas; di bawah md navbar berada di BAWAH layar, jadi jarak atas harus 0 (tanpa celah kosong).
+       Ubah tinggi navbar (+ celah napas) lewat SATU variabel: --ysbh-nav-clearance, mis. di resources/css/app.css:  :root { --ysbh-nav-clearance: 5rem; }
+       Nilai itu hanya berlaku dari md ke atas; di mobile selalu 0. Bawaan 4.5rem = navbar lengket 46-55px + celah. */
+    :root { --ysbh-anchor-offset: 0px; }
+    @media (min-width: 48rem) { :root { --ysbh-anchor-offset: var(--ysbh-nav-clearance, 4.5rem); } }
+    html { scroll-padding-top: var(--ysbh-anchor-offset); }
 </style>
 
 @fonts

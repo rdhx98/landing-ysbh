@@ -451,7 +451,10 @@ final class SectionOrnament
         $align = ['kiri' => 'xMin', 'tengah' => 'xMid', 'kanan' => 'xMax'][$orn['x']] . ['atas' => 'YMin', 'tengah' => 'YMid', 'bawah' => 'YMax'][$orn['y']];
         $svg = str_replace('preserveAspectRatio="xMidYMid meet"', 'preserveAspectRatio="' . $align . ' meet"', $clean['svg']);
 
-        $pos = '<div class="ysbh-orn-pos' . $fit . '" style="' . implode(';', $css) . '">'
+        // Rilis 151: SETIAP lapis bertanda data-toc-avoid. Daftar isi (sections.blade.php, checkOverlap) mengukur kotak lapis ini (dipotong oleh
+        // .ysbh-orn) terhadap lajurnya sendiri, jadi hanya lapis yang sungguh menyentuh lajur daftar isi yang membuatnya menyingkir. Pembungkus LUAR
+        // (.ysbh-orn-pos) yang diukur, bukan .ysbh-orn-in yang berputar/melayang, supaya kotaknya stabil dan daftar isi tidak berkedip mengikuti animasi.
+        $pos = '<div class="ysbh-orn-pos' . $fit . '" style="' . implode(';', $css) . '" data-toc-avoid>'
             . '<div class="ysbh-orn-in' . ($motion !== '' ? ' ' . $motion : '') . '"' . ($inStyle !== '' ? ' style="' . $inStyle . '"' : '') . '>' . $svg . '</div></div>';
 
         // Rilis 109: patokan "Batas isi" = kotak selebar kolom isi (max-w-7xl dengan bantalan yang sama dengan blok) di tengah seksi;

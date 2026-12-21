@@ -186,7 +186,13 @@
        disembunyikan (menggantikan gerbang 2xl lama). Rilis 64: arah (kiri/kanan) dibaca dari atribut data-toc setiap kali dihitung dan diawasi
        MutationObserver; dulu tertanam di dalam skrip x-data sehingga mengganti arah di editor menyisakan data Alpine lama (TOC tidak muncul lagi). Posisi vertikal & aturan menyingkir dari rilis 29 tidak berubah: saat dimuat di
        tengah sumbu vertikal, ikut gulir sampai menempel di 128 px dari atas; tersembunyi selama banner puncak halaman belum lewat dan
-       selama menimpa blok layar penuh lain (margin 50 px). --}}
+       selama menimpa blok layar penuh lain (margin 50 px). Rilis 151: juga menyingkir dari hiasan latar seksi (SectionOrnament, data-toc-avoid) yang
+       kotaknya SUNGGUH menyentuh kotak daftar isi, diukur horizontal dan vertikal (hiasan di sisi lain layar atau di dalam batas isi tidak berpengaruh).
+       Rilis 152: (1) jarak ke kolom isi tidak lagi tetap 12 px: lebar kartu dihitung seperti dulu (jadi batas 150 px dan layar sempit tidak berubah), lalu SISA ruang
+       dipakai untuk jarak, 12 sampai 40 px; (2) tiap butir daftar isi (dan judulnya) mengukur latar yang ada di belakangnya (tune) dan bertanda
+       data-tone="dark" (latar gelap: tinta putih), "mid" (latar sedang seperti kuning/emas: tinta gelap penuh) atau "light" (tanpa penanda berarti, tampilan lama);
+       per butir, jadi di batas seksi tiap butir berganti tepat saat titik tengahnya melewati batas itu. Ambang dari luminans relatif latar (WCAG): di bawah
+       0,35 putih lebih terbaca daripada tinta bawaan ink-soft (titik silang kontras); 0,35 sampai 0,64 koral/ink-soft belum mencapai 3:1, dipakai charcoal. --}}
   @if (count($tocItems) > 0 && $tocPosition !== 'hidden')
     <div
       x-data="{
@@ -200,11 +206,13 @@
           if (! toc) return
           const vw = document.documentElement.clientWidth
           const gutter = (vw - Math.min(vw, 1280)) / 2
-          const width = Math.min(256, Math.floor(gutter + 32 - 12 - 16))
+          const room = gutter + 32
+          const width = Math.min(256, Math.floor(room - 12 - 16))
           this.tocWidth = Math.max(width, 0)
+          const gap = Math.max(12, Math.min(40, Math.floor(room - 16 - this.tocWidth)))
           const left = this.$root.dataset.toc === 'left'
           this.side = left ? 'left' : 'right'
-          this.tocLeft = left ? Math.round(gutter + 32 - 12 - this.tocWidth) : Math.round(vw - gutter - 32 + 12)
+          this.tocLeft = left ? Math.round(gutter + 32 - gap - this.tocWidth) : Math.round(vw - gutter - 32 + gap)
           const stick = 128
           const height = toc.offsetHeight
           const top = Math.max(stick, Math.round((window.innerHeight - height) / 2) - window.scrollY)
@@ -213,6 +221,7 @@
             this.isTocHidden = true
             return
           }
+          this.tuneSoon()
           const bottom = top + height
           const banner = document.querySelector('[data-top-banner]')
           if (banner && banner.getBoundingClientRect().bottom > top) {
@@ -228,7 +237,95 @@
               break
             }
           }
+          // Rilis 151: hiasan latar seksi (data-toc-avoid, satu per lapis) diukur terhadap KOTAK daftar isi sendiri, bukan hanya terhadap tinggi:
+          // lapis yang di sisi lain layar, atau yang tinggal di dalam batas isi, tidak membuat daftar isi menyingkir. Kotak lapis dipotong oleh
+          // .ysbh-orn (pembungkus seukuran seksi, overflow hidden) karena bagian yang terpotong memang tidak terlihat. Margin vertikal sama (50 px).
+          const layers = document.querySelectorAll('[data-toc-avoid]')
+          const x0 = this.tocLeft
+          const x1 = this.tocLeft + this.tocWidth
+          for (let i = 0; i < layers.length && ! overlap; i++) {
+            const r = layers[i].getBoundingClientRect()
+            const holder = layers[i].closest('.ysbh-orn')
+            const c = holder ? holder.getBoundingClientRect() : r
+            const l = Math.max(r.left, c.left)
+            const rt = Math.min(r.right, c.right)
+            const t = Math.max(r.top, c.top)
+            const b = Math.min(r.bottom, c.bottom)
+            if (rt > l && b > t && l < x1 && rt > x0 && t < bottom + 50 && b > top - 50) overlap = true
+          }
           this.isTocHidden = overlap
+        },
+        tuneSoon() {
+          if (this.tuning) return
+          this.tuning = true
+          window.requestAnimationFrame(() => {
+            this.tuning = false
+            this.tune()
+          })
+        },
+        tune() {
+          const card = $refs.tocCard
+          if (! card) return
+          const items = card.querySelectorAll('[data-toc-item], [data-toc-label]')
+          const x = Math.round(this.tocLeft + this.tocWidth / 2)
+          for (let i = 0; i < items.length; i++) {
+            const r = items[i].getBoundingClientRect()
+            if (! (r.height > 0)) continue
+            const stack = document.elementsFromPoint(x, Math.round(r.top + r.height / 2))
+            let behind = null
+            for (let k = 0; k < stack.length; k++) {
+              if (! this.$root.contains(stack[k])) {
+                behind = stack[k]
+                break
+              }
+            }
+            if (! behind) continue
+            const lum = this.luminanceBehind(behind)
+            const tone = lum < 0.35 ? 'dark' : (lum < 0.64 ? 'mid' : 'light')
+            if (items[i].dataset.tone !== tone) items[i].dataset.tone = tone
+          }
+        },
+        luminanceBehind(el) {
+          const layers = []
+          for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+            const c = this.rgba(window.getComputedStyle(e).backgroundColor)
+            if (c[3] > 0) layers.push(c)
+            if (c[3] >= 0.99) break
+          }
+          let r = 255
+          let g = 255
+          let b = 255
+          for (let i = layers.length - 1; i >= 0; i--) {
+            const a = layers[i][3]
+            r = layers[i][0] * a + r * (1 - a)
+            g = layers[i][1] * a + g * (1 - a)
+            b = layers[i][2] * a + b * (1 - a)
+          }
+          const lin = (v) => {
+            v = v / 255
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+          }
+          return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+        },
+        rgba(css) {
+          const m = /^rgba?\(([^)]+)\)$/.exec(String(css).trim())
+          if (m) {
+            const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat)
+            return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]
+          }
+          const cache = (window.__ysbhTocRgba = window.__ysbhTocRgba || {})
+          if (! cache[css]) {
+            const cv = document.createElement('canvas')
+            cv.width = 1
+            cv.height = 1
+            const cx = cv.getContext('2d', { willReadFrequently: true })
+            cx.fillStyle = 'rgba(0, 0, 0, 0)'
+            cx.fillStyle = css
+            cx.fillRect(0, 0, 1, 1)
+            const d = cx.getImageData(0, 0, 1, 1).data
+            cache[css] = [d[0], d[1], d[2], d[3] / 255]
+          }
+          return cache[css]
         },
       }"
       x-init="$nextTick(() => checkOverlap()); setTimeout(() => checkOverlap(), 300); new MutationObserver(() => checkOverlap()).observe($el, { attributes: true, attributeFilter: ['data-toc'] })"
